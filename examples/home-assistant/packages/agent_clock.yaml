@@ -1,0 +1,203 @@
+# Helios Agent: example Home Assistant package for one smart clock.
+#
+# Copy this file to <config>/packages/agent_clock.yaml, make sure configuration.yaml has
+#   homeassistant:
+#     packages: !include_dir_named packages
+# then restart Home Assistant. Everything here is an example: replace the entity ids marked CHANGE ME with your own.
+#
+# What it gives the clock (see examples/home-assistant/dashboard.yaml for the buttons that use it):
+#   script.agent_clock_lights_off    lights-off button (tap), and the first step of the "goodnight" hold
+#   script.agent_clock_warm_white    warm-white button
+#   script.agent_clock_colorful      colorful button
+#   script.agent_clock_play_music    music button: plays input_text.agent_clock_music on a Music Assistant player
+#   sensor.agent_clock_next_alarm    next alarm (timestamp) for the line under the date; attributes line/week/weekend/
+#                                    mode/weekdays_on/weekend_on/skip_next drive the alarm sheet
+#   script.agent_clock_alarm_*       the pills in the alarm sheet (all times live in helpers you set in the HA UI)
+
+input_datetime:
+  agent_clock_alarm_weekday:
+    name: Clock alarm (weekdays)
+    has_date: false
+    has_time: true
+  agent_clock_alarm_weekend:
+    name: Clock alarm (weekend)
+    has_date: false
+    has_time: true
+  agent_clock_alarm_skipped:
+    name: Clock alarm skipped (the one alarm to leave out)
+    has_date: true
+    has_time: true
+
+input_boolean:
+  agent_clock_alarm_weekdays_on:
+    name: Clock alarm on weekdays
+    icon: mdi:alarm
+  agent_clock_alarm_weekend_on:
+    name: Clock alarm on the weekend
+    icon: mdi:alarm
+
+input_select:
+  agent_clock_alarm_mode:
+    name: Clock alarm mode
+    options: [Standard, Gentle]
+    icon: mdi:feather
+
+input_text:
+  agent_clock_music:
+    name: Clock music (Music Assistant URI or name)
+    max: 255
+
+template:
+  - sensor:
+      - name: Agent clock next alarm
+        unique_id: agent_clock_next_alarm
+        icon: mdi:alarm
+        device_class: timestamp
+        # The next enabled alarm within a week, minus the one skipped alarm. The clock shows the "line" attribute.
+        state: >-
+          {%- set skipped = states('input_datetime.agent_clock_alarm_skipped') -%}
+          {%- set ns = namespace(next=none) -%}
+          {%- for d in range(0, 8) -%}
+            {%- set day = (now() + timedelta(days=d)).date() -%}
+            {%- set weekend = day.weekday() >= 5 -%}
+            {%- set on = is_state('input_boolean.agent_clock_alarm_weekend_on' if weekend else 'input_boolean.agent_clock_alarm_weekdays_on', 'on') -%}
+            {%- set t = states('input_datetime.agent_clock_alarm_weekend' if weekend else 'input_datetime.agent_clock_alarm_weekday') -%}
+            {%- if ns.next is none and on and t not in ['unknown', 'unavailable', ''] -%}
+              {%- set at = today_at(t) + timedelta(days=d) -%}
+              {%- if at > now() and at.strftime('%Y-%m-%d %H:%M') != skipped[:16] -%}{%- set ns.next = at -%}{%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ns.next.isoformat() if ns.next is not none else none }}
+        attributes:
+          line: >-
+            {%- set at = as_datetime(this.state) if this.state not in [none, '', 'unknown', 'unavailable'] else none -%}
+            {%- if at is none -%}No alarm set
+            {%- else -%}
+              {%- set days = (as_local(at).date() - now().date()).days -%}
+              Alarm {{ 'today' if days == 0 else 'tomorrow' if days == 1 else as_local(at).strftime('%A') }} {{ as_local(at).strftime('%H:%M') }}{{ ' · gentle' if is_state('input_select.agent_clock_alarm_mode', 'Gentle') else '' }}
+            {%- endif -%}
+          week: >-
+            Weekdays: {{ states('input_datetime.agent_clock_alarm_weekday')[:5] if is_state('input_boolean.agent_clock_alarm_weekdays_on', 'on') else 'off' }}
+          weekend: >-
+            Weekend: {{ states('input_datetime.agent_clock_alarm_weekend')[:5] if is_state('input_boolean.agent_clock_alarm_weekend_on', 'on') else 'off' }}
+          mode: "{{ states('input_select.agent_clock_alarm_mode') }}"
+          weekdays_on: "{{ is_state('input_boolean.agent_clock_alarm_weekdays_on', 'on') }}"
+          weekend_on: "{{ is_state('input_boolean.agent_clock_alarm_weekend_on', 'on') }}"
+          skip_next: "{{ (state_attr('input_datetime.agent_clock_alarm_skipped', 'timestamp') or 0) > as_timestamp(now()) }}"
+
+script:
+  agent_clock_lights_off:
+    alias: Agent clock - lights off
+    icon: mdi:lightbulb-group-off
+    mode: restart
+    sequence:
+      - action: light.turn_off
+        target:
+          entity_id: all            # CHANGE ME: or an area, e.g. area_id: bedroom
+
+  agent_clock_warm_white:
+    alias: Agent clock - warm white
+    icon: mdi:lightbulb-on
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.bedroom  # CHANGE ME
+        data:
+          color_temp_kelvin: 2700
+          brightness_pct: 70
+
+  agent_clock_colorful:
+    alias: Agent clock - colorful
+    icon: mdi:palette
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.bedroom  # CHANGE ME (or call scene.turn_on with a scene of your own)
+        data:
+          rgb_color: [160, 0, 255]
+          brightness_pct: 60
+
+  agent_clock_play_music:
+    alias: Agent clock - play music
+    icon: mdi:music
+    mode: single
+    max_exceeded: silent
+    fields:
+      player:
+        description: Music Assistant player to play on
+        default: media_player.living_room_tv   # CHANGE ME
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_text.agent_clock_music') not in ['', 'unknown', 'unavailable'] }}"
+      - action: media_player.shuffle_set
+        target:
+          entity_id: "{{ player | default('media_player.living_room_tv') }}"
+        data:
+          shuffle: true
+        continue_on_error: true
+      - action: music_assistant.play_media
+        target:
+          entity_id: "{{ player | default('media_player.living_room_tv') }}"
+        data:
+          media_id: "{{ states('input_text.agent_clock_music') }}"
+          enqueue: replace
+
+  agent_clock_alarm_toggle_weekdays:
+    alias: Agent clock - weekday alarm on/off
+    icon: mdi:alarm
+    sequence:
+      - action: input_boolean.toggle
+        target:
+          entity_id: input_boolean.agent_clock_alarm_weekdays_on
+
+  agent_clock_alarm_toggle_weekend:
+    alias: Agent clock - weekend alarm on/off
+    icon: mdi:alarm
+    sequence:
+      - action: input_boolean.toggle
+        target:
+          entity_id: input_boolean.agent_clock_alarm_weekend_on
+
+  agent_clock_alarm_skip_next:
+    alias: Agent clock - skip the next alarm (again to undo)
+    icon: mdi:alarm-off
+    sequence:
+      - if:
+          - condition: template
+            value_template: "{{ is_state_attr('sensor.agent_clock_next_alarm', 'skip_next', true) }}"
+        then:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.agent_clock_alarm_skipped
+            data:
+              datetime: "2000-01-01 00:00:00"
+        else:
+          - condition: template
+            value_template: "{{ states('sensor.agent_clock_next_alarm') not in ['unknown', 'unavailable', 'None', ''] }}"
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.agent_clock_alarm_skipped
+            data:
+              datetime: "{{ as_local(as_datetime(states('sensor.agent_clock_next_alarm'))).strftime('%Y-%m-%d %H:%M:%S') }}"
+
+automation:
+  - id: agent_clock_alarm
+    alias: Agent clock - alarm
+    description: >-
+      Fires at the time in sensor.agent_clock_next_alarm. Replace the action with whatever should wake you
+      (a playlist on the clock's own Music Assistant player, lights fading up, ...).
+    mode: single
+    triggers:
+      - trigger: time
+        at: sensor.agent_clock_next_alarm
+    actions:
+      - variables:
+          gentle: "{{ is_state('input_select.agent_clock_alarm_mode', 'Gentle') }}"
+      - action: persistent_notification.create   # CHANGE ME: your alarm action
+        data:
+          title: Clock alarm
+          message: "Alarm ({{ 'gentle' if gentle else 'standard' }})"

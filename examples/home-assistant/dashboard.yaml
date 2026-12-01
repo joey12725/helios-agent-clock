@@ -1,0 +1,167 @@
+# Helios Agent: example storage dashboard for one smart clock.
+#
+# Create a dashboard (Settings > Dashboards > Add dashboard > "New dashboard from scratch", e.g. url "clock-bedroom"),
+# open it, choose Edit > three dots > Raw configuration editor, and paste this document. Then point the clock at it
+# from the Helios panel in the sidebar (ha-helios integration) or with the helios/clock/set_dashboard command.
+#
+# Two sibling sections are read from the same lovelace/config result:
+#   agent:  the Helios Agent home screen (buttons, media pill, volume keys, night skin, alarm line). Stock Helios
+#           ignores it.
+#   helios: the upstream Helios tile pages (schema v6), reached by swiping left from the home screen.
+# The scripts and the alarm sensor come from examples/home-assistant/packages/agent_clock.yaml.
+# Unknown keys reject a whole section, and the clock keeps the last good one; the error shows in its status line.
+# Icons must exist in MDI 7.4.47 (the app's assets/mdi-codepoints.txt).
+
+title: Clock - Bedroom
+
+agent:
+  version: 1
+  # What the call screen calls your assistant: "Calling Assistant…", "Assistant is speaking".
+  name: Assistant
+  buttons:
+    # tap = lights off; hold = lights off, then a call that opens with the bridge's "goodnight" opening
+    - id: lights-off
+      icon: mdi:lightbulb-group-off
+      tap:
+        service: script.turn_on
+        entity_id: script.agent_clock_lights_off
+      hold:
+        - service: script.turn_on
+          entity_id: script.agent_clock_lights_off
+        - call: goodnight
+    # start a voice call with your agent (falls back to HA Assist when no bridge is set up)
+    - id: call-agent
+      icon: mdi:phone
+      tap:
+        call: normal
+    - id: warm-white
+      icon: mdi:lightbulb-on
+      tap:
+        service: script.turn_on
+        entity_id: script.agent_clock_warm_white
+    - id: colorful
+      icon: mdi:palette
+      tap:
+        service: script.turn_on
+        entity_id: script.agent_clock_colorful
+    - id: music
+      icon: mdi:music
+      tap:
+        service: script.turn_on
+        entity_id: script.agent_clock_play_music
+
+  # Now-playing pill: the first player that is playing wins, else the first recently paused one.
+  media_players:
+    - media_player.bedroom_tv
+    - media_player.living_room_tv
+    - media_player.smart_clock          # the clock's own Music Assistant (Sendspin) player
+  # Players in the clock's own room: the pill shows no room label for them.
+  local_players:
+    - media_player.bedroom_tv
+    - media_player.smart_clock
+
+  # Hardware volume keys: while a route's player is playing, the keys run its actions instead of changing the clock.
+  volume_routes:
+    - when_playing: media_player.bedroom_tv
+      up:
+        service: media_player.volume_up
+        entity_id: media_player.bedroom_tv
+      down:
+        service: media_player.volume_down
+        entity_id: media_player.bedroom_tv
+
+  # Night skin: dark at or below 3 lx, back to day at or above 8 lx. Add `entity: binary_sensor.x` to force it on.
+  night:
+    lux_below: 3
+    lux_above: 8
+
+  # Optional alarm line under the date; tapping it opens a sheet with up to four pills.
+  alarm:
+    entity: sensor.agent_clock_next_alarm
+    actions:
+      - id: weekdays
+        label: Weekdays
+        icon: mdi:alarm
+        tap:
+          service: script.turn_on
+          entity_id: script.agent_clock_alarm_toggle_weekdays
+        active: {attribute: weekdays_on, value: true}
+      - id: weekend
+        label: Weekend
+        icon: mdi:calendar-weekend
+        tap:
+          service: script.turn_on
+          entity_id: script.agent_clock_alarm_toggle_weekend
+        active: {attribute: weekend_on, value: true}
+      - id: gentle
+        label: Gentle
+        icon: mdi:feather
+        tap:
+          service: input_select.select_next
+          entity_id: input_select.agent_clock_alarm_mode
+          data: {cycle: true}
+        active: {attribute: mode, value: Gentle}
+      - id: skip
+        label: Skip next
+        icon: mdi:alarm-off
+        tap:
+          service: script.turn_on
+          entity_id: script.agent_clock_alarm_skip_next
+        active: {attribute: skip_next, value: true}
+
+helios:
+  version: 6
+  pages:
+    - id: home
+      title: Bedroom
+      items:
+        - { id: clock, type: clock, column: 1, row: 1, width: 2, height: 2 }
+        - id: lights-off
+          type: tile
+          entity: script.agent_clock_lights_off
+          column: 3
+          row: 1
+          width: 1
+          height: 1
+          title: Lights off
+          icon: mdi:lightbulb-group-off
+          tap_action: { action: activate }
+        - id: warm-white
+          type: tile
+          entity: script.agent_clock_warm_white
+          column: 4
+          row: 1
+          width: 1
+          height: 1
+          title: Warm white
+          icon: mdi:lightbulb-on
+          tap_action: { action: activate }
+        - id: colorful
+          type: tile
+          entity: script.agent_clock_colorful
+          column: 3
+          row: 2
+          width: 1
+          height: 1
+          title: Colorful
+          icon: mdi:palette
+          tap_action: { action: activate }
+        - id: music
+          type: tile
+          entity: script.agent_clock_play_music
+          column: 4
+          row: 2
+          width: 1
+          height: 1
+          title: Music
+          icon: mdi:music
+          tap_action: { action: activate }
+
+views:
+  - title: Clock
+    path: clock
+    cards:
+      - type: markdown
+        content: >-
+          Configuration for a Helios Agent clock. Edit the `agent` and `helios` sections in the raw configuration
+          editor; saving reloads the clock.
