@@ -1,3 +1,5 @@
+> Upstream Helios README, moved here from the repository root by Helios Agent. Paths are relative to this folder. Install commands use the upstream package `pl.mateusz.helios`; this fork is `io.github.joey12725.helios.agent`.
+
 # Helios — prototyp głosu na Lenovo Smart Clock 2
 
 > Ta część README opisuje historyczny rozwój wersji 0.5–0.8. Aktualny opis
@@ -12,14 +14,14 @@ Od wersji 0.20 dostępne są też karty `spotify` (otwiera lokalną aplikację
 Spotify), `assistant` (rozpoczyna rozmowę z Assist) i `predbat` (pokazuje
 bieżący stan oraz atrybut `detail` bez wykonywania akcji). Wymagają schematu
 dashboardu 6; można je dodać w edytorze integracji `ha-helios` 0.21 lub z YAML
-według [instrukcji](docs/ha-dashboard.md). Za podstawę posłużyły zmiany
+według [instrukcji](../ha-dashboard.md). Za podstawę posłużyły zmiany
 Marka Grahama: [karty lokalne](https://github.com/markgraham924/helios/commit/c61dcafc2ee75bdca99914c785a6545a80d60eeb)
 i [Predbat](https://github.com/markgraham924/helios/commit/20a1b92912bbd3f7c9091f32235ba01edf57361c).
 
 Karta `day_plan` (Helios 0.21, edytor integracji 0.21) pokazuje najbliższe
 pozostałe dziś wydarzenie z kalendarza HA i najwyżej dwa otwarte zadania z
 opcjonalnej listy `todo`. Odświeża się co pięć minut i niczego nie zmienia w HA.
-Konfiguracja i przykład YAML są w [instrukcji dashboardu](docs/ha-dashboard.md).
+Konfiguracja i przykład YAML są w [instrukcji dashboardu](../ha-dashboard.md).
 
 Od wydania 0.21 aplikacja i integracja mają ten sam numer główny i poboczny:
 Helios 0.21.x odpowiada `ha-helios` 0.21.x. Wydania poprawkowe mogą mieć różne
@@ -32,25 +34,25 @@ Natywna aplikacja Android jest w `app/`: stały pasek statusu, dashboard 4×3 ko
 
 ## Dashboard 0.5.0
 
-Górny pasek (HELIOS, ikona HA, jeden tekst statusu) i menu pod przytrzymaniem HELIOS są stałe i lokalne. Cała treść poniżej paska to siatka 4×3 z sekcji `helios` (`version: 2`) panelu HA `/helios-clock`: elementy `clock`, `weather`, `entity`, `light`, `cover`, `garage` z pozycją, rozmiarem, podpisem, ikoną, warunkiem widoczności liczonym w HA i opcjonalnym potwierdzeniem. Zapis YAML odświeża układ bez aktualizacji APK; błędny zapis nie rusza ostatniego poprawnego układu. Po utracie połączenia układ i widoczność zostają zamrożone, dane są przyciemnione, a sterowanie nieaktywne; nic nie jest kolejkowane. Bez żadnej poprawnej konfiguracji zegar pokazuje układ awaryjny z samym zegarem. Specyfikacja: [SPEC 0.5](docs/SPEC-0.5-ha-configurable-dashboard.md), konfiguracja: [ha-dashboard.md](docs/ha-dashboard.md), wymagania: [dashboard-product-requirements.md](docs/dashboard-product-requirements.md).
+Górny pasek (HELIOS, ikona HA, jeden tekst statusu) i menu pod przytrzymaniem HELIOS są stałe i lokalne. Cała treść poniżej paska to siatka 4×3 z sekcji `helios` (`version: 2`) panelu HA `/helios-clock`: elementy `clock`, `weather`, `entity`, `light`, `cover`, `garage` z pozycją, rozmiarem, podpisem, ikoną, warunkiem widoczności liczonym w HA i opcjonalnym potwierdzeniem. Zapis YAML odświeża układ bez aktualizacji APK; błędny zapis nie rusza ostatniego poprawnego układu. Po utracie połączenia układ i widoczność zostają zamrożone, dane są przyciemnione, a sterowanie nieaktywne; nic nie jest kolejkowane. Bez żadnej poprawnej konfiguracji zegar pokazuje układ awaryjny z samym zegarem. Specyfikacja: [SPEC 0.5](../SPEC-0.5-ha-configurable-dashboard.md), konfiguracja: [ha-dashboard.md](../ha-dashboard.md), wymagania: [dashboard-product-requirements.md](../dashboard-product-requirements.md).
 
 Zegar wywołuje wyłącznie `light.toggle` oraz `cover.open_cover`/`stop_cover`/`close_cover` dla encji z YAML, po jednym wywołaniu na dotknięcie, z blokadą do odpowiedzi HA (10 s). Panel rolety ma przyciski ▲ ■ ▼ i procent otwarcia; blokuje przyciski osobno, więc ■ działa zawsze przy żywym połączeniu. Zakładka `menu-zegara` z 0.4 nie jest już czytana.
 
-Wcześniejsze testy na fizycznym zegarze z OTA 627 potwierdziły także lokalne sterowanie lampką docka oraz zdarzeniową detekcję ładowania telefonu przez fabryczny binder OEM. Nie są to elementy dashboardu ani integracja HA; szczegóły opisuje [nota techniczna lampki docka](docs/lamp-control.md). Wersja 0.4 (wskaźniki, menu z kart HA) pozostaje opisana historycznie w [SPEC 0.4](docs/SPEC-0.4-hidden-menu.md).
+Wcześniejsze testy na fizycznym zegarze z OTA 627 potwierdziły także lokalne sterowanie lampką docka oraz zdarzeniową detekcję ładowania telefonu przez fabryczny binder OEM. Nie są to elementy dashboardu ani integracja HA; szczegóły opisuje [nota techniczna lampki docka](../lamp-control.md). Wersja 0.4 (wskaźniki, menu z kart HA) pozostaje opisana historycznie w [SPEC 0.4](../SPEC-0.4-hidden-menu.md).
 
 ## Integracja HA 0.7.0
 
-Aplikacja ma teraz foreground service (`HeliosService`), który trzyma jedno gniazdo WS do HA niezależnie od widoczności ekranu. Na tym gnieździe działa kanał urządzenia `helios/connect`: telemetria (wersja, stan głosu, dock, ładowanie, lampka, głośność) oraz allowlista komend z HA (lampka docka przez binder OEM, głośność `STREAM_MUSIC`). Integracja HA (osobne repozytorium HACS [SychPL/ha-helios](https://github.com/SychPL/ha-helios)) tworzy urządzenie z encjami `sensor`, `binary_sensor`, `light`, `number` i parowanie kodem. `AssistClient` przekazuje `device_id` urządzenia do pipeline, więc obszar zegara w HA daje kontekst pokoju dla poleceń głosowych. Instalacja i zachowanie: [ha-integration.md](docs/ha-integration.md), spec: [SPEC 0.7](docs/SPEC-0.7-home-assistant-integration.md). Odbiór na fizycznym zegarze i HA 2026.8.3 jeszcze nie wykonany.
+Aplikacja ma teraz foreground service (`HeliosService`), który trzyma jedno gniazdo WS do HA niezależnie od widoczności ekranu. Na tym gnieździe działa kanał urządzenia `helios/connect`: telemetria (wersja, stan głosu, dock, ładowanie, lampka, głośność) oraz allowlista komend z HA (lampka docka przez binder OEM, głośność `STREAM_MUSIC`). Integracja HA (osobne repozytorium HACS [SychPL/ha-helios](https://github.com/SychPL/ha-helios)) tworzy urządzenie z encjami `sensor`, `binary_sensor`, `light`, `number` i parowanie kodem. `AssistClient` przekazuje `device_id` urządzenia do pipeline, więc obszar zegara w HA daje kontekst pokoju dla poleceń głosowych. Instalacja i zachowanie: [ha-integration.md](../ha-integration.md), spec: [SPEC 0.7](../SPEC-0.7-home-assistant-integration.md). Odbiór na fizycznym zegarze i HA 2026.8.3 jeszcze nie wykonany.
 
 ## Music Assistant 0.8.0
 
-Lenovo jest lokalnym odtwarzaczem Music Assistant przez własny klient Sendspin legacy (`SendspinClient`, PCM 48 kHz przez `AudioTrack`, synchronizacja zegara, `stream/end` jako drain) i pilotem pozostałych graczy przez API MA (`MusicAssistantClient`). Podczas lokalnego grania przy prawej krawędzi pojawia się uchwyt `♪`; dotknięcie wysuwa panel na prawej połowie (okładka, tytuł, ◀◀ ▶/❚❚ ▶▶ ■, głośność, wycisz, Schowaj), a kafle pod nim nie reagują na dotyk i nie są przebudowywane. Kafelek `music` (schemat `version: 3`, opcjonalny) otwiera bibliotekę: wybór gracza, wyszukiwanie, ostatnie 10 pozycji, wyniki i sterowanie wybranym graczem. Audio focus: rozmowa z Nabu ścisza lub pauzuje muzykę, trwałe przejęcie głośnika (np. Cast) pauzuje bez samoczynnego wznowienia. Dane MA przychodzą przez "Odśwież parowanie" z `.local/ma.json` i są weryfikowane niezależnie od HA. Spec: [SPEC 0.6](docs/SPEC-0.6-music-assistant.md), kontrakt API: [ma-api-2.10.3.md](docs/ma-api-2.10.3.md). Bramki audio na fizycznym zegarze (60 s PCM, underruny, wake word przy muzyce, IME) jeszcze nie wykonane.
+Lenovo jest lokalnym odtwarzaczem Music Assistant przez własny klient Sendspin legacy (`SendspinClient`, PCM 48 kHz przez `AudioTrack`, synchronizacja zegara, `stream/end` jako drain) i pilotem pozostałych graczy przez API MA (`MusicAssistantClient`). Podczas lokalnego grania przy prawej krawędzi pojawia się uchwyt `♪`; dotknięcie wysuwa panel na prawej połowie (okładka, tytuł, ◀◀ ▶/❚❚ ▶▶ ■, głośność, wycisz, Schowaj), a kafle pod nim nie reagują na dotyk i nie są przebudowywane. Kafelek `music` (schemat `version: 3`, opcjonalny) otwiera bibliotekę: wybór gracza, wyszukiwanie, ostatnie 10 pozycji, wyniki i sterowanie wybranym graczem. Audio focus: rozmowa z Nabu ścisza lub pauzuje muzykę, trwałe przejęcie głośnika (np. Cast) pauzuje bez samoczynnego wznowienia. Dane MA przychodzą przez "Odśwież parowanie" z `.local/ma.json` i są weryfikowane niezależnie od HA. Spec: [SPEC 0.6](../SPEC-0.6-music-assistant.md), kontrakt API: [ma-api-2.10.3.md](../ma-api-2.10.3.md). Bramki audio na fizycznym zegarze (60 s PCM, underruny, wake word przy muzyce, IME) jeszcze nie wykonane.
 
-Historia projektu etapu muzycznego (prototyp, decyzje): [SPEC 0.6](docs/SPEC-0.6-music-assistant.md) i [raport prototypu](artifacts/music-assistant-prototype.md).
+Historia projektu etapu muzycznego (prototyp, decyzje): [SPEC 0.6](../SPEC-0.6-music-assistant.md) i [raport prototypu](../../artifacts/music-assistant-prototype.md).
 
-Integrację urządzenia z HA (wersja, lampka docka, ładowanie telefonu i kontekst pokoju dla Assist) opisuje [SPEC 0.7](docs/SPEC-0.7-home-assistant-integration.md). To projekt, nie funkcja zainstalowanego APK. Rozpoznawanie osoby pozostaje osobnym badaniem.
+Integrację urządzenia z HA (wersja, lampka docka, ładowanie telefonu i kontekst pokoju dla Assist) opisuje [SPEC 0.7](../SPEC-0.7-home-assistant-integration.md). To projekt, nie funkcja zainstalowanego APK. Rozpoznawanie osoby pozostaje osobnym badaniem.
 
-Odbiór 2026-09-15: na fizycznym zegarze potwierdzono 0.5.0, przeniesiono panel HA do schematu 2 z kopią poprzedniej konfiguracji i sprawdzono nowy ekran. [Raport odbioru](artifacts/native-0.5-acceptance-20260915.md). [Prototyp Music Assistant](artifacts/music-assistant-prototype.md) potwierdza kompilację, ale ujawnia różnicę między biblioteką a nowym protokołem; rzeczywiste odtwarzanie wymaga sprawdzenia zgodności z lokalnym MA 2.10.3. Serwer odpowiada na porcie 8095, pierwszy odczyt wykazał niezakończone tworzenie konta.
+Odbiór 2026-09-15: na fizycznym zegarze potwierdzono 0.5.0, przeniesiono panel HA do schematu 2 z kopią poprzedniej konfiguracji i sprawdzono nowy ekran. [Raport odbioru](../../artifacts/native-0.5-acceptance-20260915.md). [Prototyp Music Assistant](../../artifacts/music-assistant-prototype.md) potwierdza kompilację, ale ujawnia różnicę między biblioteką a nowym protokołem; rzeczywiste odtwarzanie wymaga sprawdzenia zgodności z lokalnym MA 2.10.3. Serwer odpowiada na porcie 8095, pierwszy odczyt wykazał niezakończone tworzenie konta.
 
 Nasłuch „Okay Nabu” jest zawsze włączony po udzieleniu uprawnienia mikrofonu, gdy Helios jest widoczny i nie prowadzi rozmowy. Nie ma ekranowego przełącznika; do wyciszania służy fizyczny przełącznik mikrofonu zegara. Starsza zapisana preferencja wyłączenia nasłuchu jest ignorowana. Audio przed wykryciem hasła jest analizowane lokalnie, bez zapisu i wysyłania. Po wykryciu mikrofon jest zwalniany, a następnie uruchamia się ta sama rozmowa Assist co z przycisku. Jeden executor szereguje nasłuch i rozmowę. Po każdej odpowiedzi zegar słucha dalej bez hasła przez 6 s (15 s, gdy HA zgłosi `continue_conversation`) w tej samej rozmowie; cisza kończy sesję. Początek każdego nasłuchu sygnalizuje krótki pik. Nasłuch hasła wraca sekundę po zakończeniu sesji; wyjście z aplikacji zatrzymuje go. Wersja zawiera silnik ARMv7 oraz przypięty model (licencje i provenance w assets/wakeword).
 
@@ -78,12 +80,12 @@ Stan 2026-09-15: użytkownik potwierdził działanie rozmowy i nowego menu na ze
 
 `native_bridge.py --prepare` tworzy losową trasę parowania w `.local/provision.json`. Przed pierwszym uruchomieniem APK uruchom `python tools/native_bridge.py`. Serwer dostarcza konfigurację przez 30 minut wyłącznie zegarowi i lokalnemu środowisku testowemu; token nie trafia do APK. Po parowaniu aplikacja zapisuje konfigurację w prywatnym SharedPreferences, z wyłączonym backupem. Serwer służy też do dostarczenia APK i odbierania logów kontrolowanego testu. Zegar komunikuje się z HA niezależnie od tego serwera.
 
-[Raport budowania, emulatora i instalacji](artifacts/native-0.1/results.md).
+[Raport budowania, emulatora i instalacji](../../artifacts/native-0.1/results.md).
 
 ## Wyniki urządzenia
 
-- [Mikrofon w tle](artifacts/mic-background-20260915/results.md)
-- [microWakeWord: kompilacja ARMv7, uruchomienie i pomiar 60 sekund](artifacts/wakeword-20260915/results.md)
+- [Mikrofon w tle](../../artifacts/mic-background-20260915/results.md)
+- [microWakeWord: kompilacja ARMv7, uruchomienie i pomiar 60 sekund](../../artifacts/wakeword-20260915/results.md)
 
 ## Odtworzenie eksperymentu
 

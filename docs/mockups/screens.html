@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- Mockups of the Helios Agent screens at the clock's 800x480, built from AgentTheme.css() tokens
+     (tools/render_screenshots.sh dumps the tokens and renders docs/images/*.png). Avatar = the placeholder pack. -->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:Geist;src:url(../../app/src/main/assets/Geist.ttf)}
+@font-face{font-family:GeistMono;src:url(../../app/src/main/assets/GeistMono.ttf)}
+@font-face{font-family:MDI;src:url(../../app/src/main/assets/materialdesignicons-webfont.ttf)}
+body{margin:0;background:#000}
+.screen{width:800px;height:480px;position:relative;overflow:hidden;font-family:Geist,sans-serif;display:none;
+ background:radial-gradient(420px 300px at 18% 20%,var(--agent-aurora-pink),transparent 70%),
+ radial-gradient(380px 300px at 85% 30%,var(--agent-aurora-aqua),transparent 70%),
+ radial-gradient(500px 320px at 55% 100%,var(--agent-aurora-lavender),transparent 70%),
+ linear-gradient(var(--agent-bg-top),var(--agent-bg-bottom))}
+body[data-show="home"] #home,body[data-show="music"] #music,body[data-show="night"] #night,body[data-show="call"] #call{display:block}
+.day{--agent-bg-top: rgba(18,11,38,1.000);--agent-bg-bottom: rgba(7,6,26,1.000);--agent-aurora-pink: rgba(254,149,232,0.361);--agent-aurora-aqua: rgba(90,248,245,0.239);--agent-aurora-lavender: rgba(177,145,252,0.322);--agent-vignette: rgba(0,0,0,0.600);--agent-time-top: rgba(251,247,255,1.000);--agent-time-bottom: rgba(217,204,255,1.000);--agent-meridiem: rgba(254,149,232,1.000);--agent-date: rgba(183,169,217,1.000);--agent-glass-top: rgba(255,255,255,0.180);--agent-glass-bottom: rgba(255,255,255,0.051);--agent-glass-stroke: rgba(255,255,255,0.278);--agent-glass-highlight: rgba(255,255,255,0.220);--agent-icon-base: rgba(246,240,255,1.000);--agent-accent-tint: rgba(0,0,0,0.200);--agent-ring-1: rgba(254,149,232,1.000);--agent-ring-2: rgba(177,145,252,1.000);--agent-ring-3: rgba(90,248,245,1.000);--agent-ring-track: rgba(255,255,255,0.141);--agent-success: rgba(124,245,200,1.000);--agent-failure: rgba(255,107,139,1.000);--agent-pill-top: rgba(255,255,255,0.200);--agent-pill-bottom: rgba(255,255,255,0.078);--agent-pill-stroke: rgba(255,255,255,0.239);--agent-title: rgba(246,240,255,1.000);--agent-artist: rgba(183,169,217,1.000);--agent-hangup-top: rgba(255,92,122,1.000);--agent-hangup-bottom: rgba(217,43,91,1.000);--agent-on-hangup: rgba(255,243,246,1.000);--agent-caption: rgba(246,240,255,1.000);--agent-caption-muted: rgba(183,169,217,1.000);--agent-aura: rgba(177,145,252,1.000);--agent-accent-pink: rgba(254,149,232,1.000);--agent-accent-lavender: rgba(177,145,252,1.000);--agent-accent-aqua: rgba(90,248,245,1.000);--agent-accent-cyan: rgba(7,254,253,1.000);--agent-accent-magenta: rgba(253,84,252,1.000);--agent-accent-warm: rgba(255,201,160,1.000);--agent-accent-holo: rgba(241,222,246,1.000);}
+.night{--agent-bg-top: rgba(6,3,8,1.000);--agent-bg-bottom: rgba(3,2,5,1.000);--agent-aurora-pink: rgba(90,30,58,0.122);--agent-aurora-aqua: rgba(0,0,0,0.000);--agent-aurora-lavender: rgba(58,30,90,0.059);--agent-vignette: rgba(0,0,0,0.800);--agent-time-top: rgba(122,66,86,1.000);--agent-time-bottom: rgba(94,50,69,1.000);--agent-meridiem: rgba(94,53,70,1.000);--agent-date: rgba(90,50,66,1.000);--agent-glass-top: rgba(0,0,0,0.000);--agent-glass-bottom: rgba(0,0,0,0.000);--agent-glass-stroke: rgba(110,59,78,0.302);--agent-glass-highlight: rgba(0,0,0,0.000);--agent-icon-base: rgba(110,59,78,1.000);--agent-accent-tint: rgba(0,0,0,0.000);--agent-ring-1: rgba(122,66,86,1.000);--agent-ring-2: rgba(106,58,85,1.000);--agent-ring-3: rgba(90,58,90,1.000);--agent-ring-track: rgba(110,59,78,0.102);--agent-success: rgba(62,90,76,1.000);--agent-failure: rgba(122,48,64,1.000);--agent-pill-top: rgba(0,0,0,0.000);--agent-pill-bottom: rgba(0,0,0,0.000);--agent-pill-stroke: rgba(110,59,78,0.251);--agent-title: rgba(110,59,78,1.000);--agent-artist: rgba(90,50,66,1.000);--agent-hangup-top: rgba(106,34,52,1.000);--agent-hangup-bottom: rgba(78,24,40,1.000);--agent-on-hangup: rgba(122,74,86,1.000);--agent-caption: rgba(110,59,78,1.000);--agent-caption-muted: rgba(90,50,66,1.000);--agent-aura: rgba(74,40,54,1.000);--agent-accent-pink: rgba(110,59,78,1.000);--agent-accent-lavender: rgba(110,59,78,1.000);--agent-accent-aqua: rgba(110,59,78,1.000);--agent-accent-cyan: rgba(110,59,78,1.000);--agent-accent-magenta: rgba(110,59,78,1.000);--agent-accent-warm: rgba(110,59,78,1.000);--agent-accent-holo: rgba(110,59,78,1.000);}
+.screen:after{content:"";position:absolute;inset:0;background:radial-gradient(closest-side at 50% 50%,transparent 70%,var(--agent-vignette));pointer-events:none}
+.mdi{font-family:MDI;font-style:normal}
+.clock{position:absolute;left:0;right:0;text-align:center;font-weight:200;font-size:150px;line-height:1;letter-spacing:-4px;
+ background:linear-gradient(var(--agent-time-top),var(--agent-time-bottom));-webkit-background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.clock small{font-size:30px;font-weight:300;letter-spacing:0;color:var(--agent-meridiem);-webkit-text-fill-color:var(--agent-meridiem);margin-left:8px}
+.date{position:absolute;left:0;right:0;text-align:center;font-size:26px;color:var(--agent-date);font-weight:300}
+.alarm{position:absolute;left:0;right:0;text-align:center;font-size:19px;color:var(--agent-caption-muted)}
+.row{position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center;gap:28px}
+.btn{width:88px;height:88px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:40px;color:var(--agent-icon-base);
+ background:linear-gradient(var(--agent-glass-top),var(--agent-glass-bottom));box-shadow:inset 0 0 0 1.5px var(--agent-glass-stroke),inset 0 2px 0 var(--agent-glass-highlight)}
+.btn.ok{box-shadow:0 0 0 3px var(--agent-success),inset 0 0 0 1.5px var(--agent-glass-stroke)}
+.pill{position:absolute;left:150px;right:150px;bottom:140px;height:60px;border-radius:30px;display:flex;align-items:center;padding:0 12px 0 22px;gap:14px;
+ background:linear-gradient(var(--agent-pill-top),var(--agent-pill-bottom));box-shadow:inset 0 0 0 1px var(--agent-pill-stroke);color:var(--agent-title);font-size:20px}
+.pill .a{color:var(--agent-artist)} .pill .sp{flex:1} .pill>span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill .c{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--agent-glass-top)}
+.chip{position:absolute;right:22px;top:18px;padding:6px 14px;border-radius:18px;font-size:20px;color:var(--agent-accent-aqua);box-shadow:inset 0 0 0 1px var(--agent-pill-stroke)}
+.night .btn{background:transparent}
+.avatar{position:absolute;left:16px;top:0;width:480px;height:480px;display:flex;justify-content:center}
+.avatar img{height:470px;margin-top:6px}
+.aura{position:absolute;left:256px;top:240px;transform:translate(-50%,-50%);width:440px;height:440px;border-radius:50%;
+ background:radial-gradient(closest-side,var(--agent-aura),transparent);opacity:.35}
+.ring{position:absolute;left:256px;top:240px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid var(--agent-aura);opacity:.35}
+.panel{position:absolute;left:524px;top:70px;right:24px;color:var(--agent-caption)}
+.panel .n{font-size:16px;letter-spacing:3px;color:var(--agent-accent-lavender)}
+.panel .s{font-size:25px;white-space:nowrap;margin-top:12px}.panel .s i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--agent-accent-pink);margin-right:12px}
+.panel .t{font-family:GeistMono;font-size:20px;color:var(--agent-caption-muted);margin-top:8px}
+.mute{position:absolute;left:560px;bottom:60px;width:80px;height:80px}
+.hang{position:absolute;left:668px;bottom:54px;width:92px;height:92px;border-radius:50%;background:linear-gradient(var(--agent-hangup-top),var(--agent-hangup-bottom));
+ color:var(--agent-on-hangup);display:flex;align-items:center;justify-content:center;font-size:44px}
+</style></head><body data-show="home">
+<section id="home" class="screen day">
+ <div class="clock" style="top:92px">10:42<small>pm</small></div>
+ <div class="date" style="top:258px">Tuesday · December 1</div>
+ <div class="row"><div class="btn"><i class="mdi">&#xF12CD;</i></div><div class="btn"><i class="mdi">&#xF03F2;</i></div><div class="btn"><i class="mdi">&#xF06E8;</i></div><div class="btn"><i class="mdi">&#xF03D8;</i></div><div class="btn"><i class="mdi">&#xF075A;</i></div></div>
+</section>
+<section id="music" class="screen day">
+ <div class="chip"><i class="mdi">&#xF1B1B;</i> TV</div>
+ <div class="clock" style="top:40px">7:15<small>am</small></div>
+ <div class="date" style="top:198px">Tuesday · December 1</div>
+ <div class="alarm" style="top:238px"><i class="mdi">&#xF0020;</i> Alarm tomorrow 06:45 · gentle</div>
+ <div class="pill"><i class="mdi" style="color:var(--agent-accent-pink)">&#xF0EA2;</i><span>Living Room · Open Road <span class="a">· Demo Artist</span></span><span class="sp"></span><span class="c mdi">&#xF03E4;</span><span class="c mdi">&#xF04AD;</span></div>
+ <div class="row"><div class="btn"><i class="mdi">&#xF12CD;</i></div><div class="btn"><i class="mdi">&#xF03F2;</i></div><div class="btn ok"><i class="mdi">&#xF06E8;</i></div><div class="btn"><i class="mdi">&#xF03D8;</i></div><div class="btn"><i class="mdi">&#xF075A;</i></div></div>
+</section>
+<section id="night" class="screen night">
+ <div class="clock" style="top:92px">1:17<small>am</small></div>
+ <div class="date" style="top:258px">Wednesday · December 2</div>
+ <div class="row"><div class="btn"><i class="mdi">&#xF12CD;</i></div><div class="btn"><i class="mdi">&#xF03F2;</i></div><div class="btn"><i class="mdi">&#xF06E8;</i></div><div class="btn"><i class="mdi">&#xF03D8;</i></div><div class="btn"><i class="mdi">&#xF075A;</i></div></div>
+</section>
+<section id="call" class="screen day">
+ <div class="aura"></div><div class="ring" style="width:380px;height:380px"></div><div class="ring" style="width:460px;height:460px"></div>
+ <div class="avatar"><img src="../../app/src/main/assets/poses/neutral/t.webp" alt=""></div>
+ <div class="panel"><div class="n">ASSISTANT</div><div class="s"><i></i>Assistant is speaking</div><div class="t">01:24</div></div>
+ <div class="btn mute"><i class="mdi">&#xF036C;</i></div>
+ <div class="hang"><i class="mdi">&#xF03F5;</i></div>
+</section>
+<script>document.body.dataset.show=(location.hash||"#home").slice(1)</script>
+</body></html>

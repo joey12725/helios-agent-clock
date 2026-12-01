@@ -1,185 +1,137 @@
-# Helios - a Home Assistant face for the Lenovo Smart Clock 2
+<img src="assets/icon.svg" width="64" height="64" alt="">
 
-Helios turns a Lenovo Smart Clock 2 into a Home Assistant wall panel: a 4x3
-dashboard configured entirely from Home Assistant, local "Okay Nabu" wake word
-into the HA Assist pipeline, and the clock as a Music Assistant player.
+# Helios Agent
 
-It is a sideloaded Android launcher for one specific piece of hardware. It does
-not need Google's services, does not replace your default launcher unless you
-ask it to, and talks to nothing but your own Home Assistant.
+A bedside home for your voice agent on the **Lenovo Smart Clock 2**. It is a fork of
+[Helios](https://github.com/SychPL/helios), the Home Assistant face for this clock, and adds a calm agent home screen,
+an on-device wake word, voice calls to a self-hosted agent such as [Hermes](https://github.com/NousResearch/hermes-agent)
+with an animated avatar you can replace, and Home Assistant buttons, media and alarm controls. Everything personal
+lives in Home Assistant or in files you push to the clock.
 
-![The dashboard on the clock](docs/images/dashboard.png)
+<p>
+  <img src="docs/images/home.png" width="400" alt="The home screen: clock, date and five Home Assistant buttons">
+  <img src="docs/images/call.png" width="400" alt="A call: the placeholder avatar speaking, with mute and hang-up">
+  <img src="docs/images/music.png" width="400" alt="Music playing: now-playing pill, alarm line, TV volume chip and a button that just succeeded">
+  <img src="docs/images/night.png" width="400" alt="The night skin">
+</p>
 
-## Languages
+The images are 800 x 480 mockups built from the app's own theme tokens, fonts and the bundled placeholder avatar
+([docs/mockups/screens.html](docs/mockups/screens.html)), with made-up data.
 
-The clock interface supports Polish, English and German. It follows Android's
-language by default; for other system languages it falls back to Polish. Open
-the Helios menu and tap **Language** to cycle through Automatic, Polski,
-English and Deutsch. The choice is saved on the clock and the interface reloads
-immediately. Dates and numeric readings use the selected language's formatting.
-Names and text supplied by Home Assistant remain as configured there.
+> **Status: early.** The upstream Helios features are mature. The agent features (home screen, calls, avatar, wake
+> word hand-off) are new, covered by unit tests, and have had limited time on real clocks. Reports welcome.
 
-The Polish text in the Java source is the fallback. English and German entries
-live in `app/src/main/assets/i18n/en.json` and `de.json`. When adding interface
-text, wrap the Polish source string with `I18n.t(...)` and add the same key to
-both catalogues. Keep protocol identifiers and action keys untranslated.
+## Hardware
 
-The English translations were adapted from Mark Graham's
-[English interface fork](https://github.com/markgraham924/helios/commit/995ec6b4be6b51629a505d0d94d053f4943786d1).
-The application keeps its own update source and package identity.
+| | |
+| --- | --- |
+| Clock | Lenovo Smart Clock 2 (Android 10, MediaTek MT8167, 800 x 480 touch screen, light sensor). It must be set up through the Google Home app first. |
+| Home Assistant | Any recent install on your LAN, with the [ha-helios](https://github.com/SychPL/ha-helios) integration for pairing. |
+| Build machine | JDK 17 and the Android SDK (platform 35, build-tools 36.0.0), plus `adb`. |
+| Agent (optional) | A [Hermes Agent](https://github.com/NousResearch/hermes-agent) with its API server on, and an OpenAI-compatible speech server, on any machine the clock can reach over `wss://`. |
 
-## What it does
+## Quickstart (about 10 minutes)
 
-- **Dashboard from Home Assistant.** A 4x3 grid of tiles - a clock, weather, a
-  music tile, a generic `tile` for an entity of any domain, and an `entities`
-  card with 1-3 readings and their units - described in the
-  `helios` section of a Lovelace dashboard. Saving the YAML re-renders the clock;
-  no new APK. Tiles can be conditional on any HA entity state, carry any icon
-  from the bundled Material Design Icons set, and a document can hold several
-  pages. A tap is an *intent* (`toggle`, `close`, `lock`, `activate`, `details`,
-  ...), not a service name: the clock picks the service itself from a fixed table
-  and always targets the entity written in that same tile, so no YAML can name a
-  service, a URL or a foreign target. Unknown fields, a bad icon or a wrong
-  domain reject the whole document and the previous layout stays on screen. See
-  [docs/ha-dashboard.md](docs/ha-dashboard.md) and
-  [docs/SPEC-0.15-dashboard-cards.md](docs/SPEC-0.15-dashboard-cards.md).
-- **Extra cards.** `spotify` opens the installed Spotify app, `assistant` starts
-  a conversation with Home Assistant Assist, and `predbat` displays the current
-  Predbat state and its active `detail` attribute. The last card is read-only.
-  All three require clock version 0.20 or newer and dashboard schema 6. Add them
-  through the visual editor in `ha-helios` 0.21 or newer, or use the examples in
-  [docs/ha-dashboard.md](docs/ha-dashboard.md). These cards were adapted from
-  Mark Graham's [shortcut cards](https://github.com/markgraham924/helios/commit/c61dcafc2ee75bdca99914c785a6545a80d60eeb)
-  and [Predbat card](https://github.com/markgraham924/helios/commit/20a1b92912bbd3f7c9091f32235ba01edf57361c).
-- **Today at a glance.** The read-only `day_plan` card shows the next remaining
-  event from a selected HA calendar and up to two open items from an optional
-  HA to-do list. It refreshes every five minutes over the existing authenticated
-  WebSocket connection. Add it in the companion editor or follow the YAML
-  example in [docs/ha-dashboard.md](docs/ha-dashboard.md). The clock needs
-  version 0.21 or newer; the editor needs `ha-helios` 0.21 or newer.
-- **Screensaver.** After a quiet minute the clock can fall back to a dim clock
-  face - always, only in a dark room, or never. The mode, the timings and the
-  light thresholds come from Home Assistant, the darkness from the built-in
-  light sensor, and a tile that wants attention keeps the panel awake. The
-  background can be a slideshow from your own photo storage. See
-  [docs/SPEC-0.14-wygaszacz-zdjecia.md](docs/SPEC-0.14-wygaszacz-zdjecia.md).
-- **Voice.** Always-on local wake word detection ("Okay Nabu", microWakeWord
-  ARMv7 engine with a pinned model). Nothing is recorded or sent before the
-  wake word fires; then the microphone streams to the HA Assist pipeline over
-  the same WebSocket. The clock's hardware microphone switch is the mute
-  control. Follow-up turns stay in the same conversation for a few seconds.
-- **Music Assistant.** The clock registers as a local Sendspin player (48 kHz
-  PCM) and can also drive your other players: a library browser with search and
-  recent items, a slide-out now-playing panel, and a full-screen player.
-  Assist ducks or pauses the music while you talk.
-- **A device in Home Assistant.** The companion integration
-  [SychPL/ha-helios](https://github.com/SychPL/ha-helios) creates a device with
-  sensors (app version, voice state, dock), a light for the dock lamp, a volume
-  number and a media player. Assigning the device to an area gives your voice
-  commands room context.
-- **Pairing without tokens.** The clock finds Home Assistant over mDNS (or you
-  type the address), Home Assistant shows a six-digit code, and the integration
-  mints the clock its own non-admin, local-only user. No long-lived admin token
-  ever touches the device. See [docs/SPEC-0.10-onboarding.md](docs/SPEC-0.10-onboarding.md).
+**1. Build** (JDK 17, Android SDK):
 
-## Clock tools
-
-The clock ships with no ADB and no way to grant an app anything, which is why some of the useful things a wall
-panel wants (its own microphone permission, system brightness, coming back after a power cut, updating itself
-without a dialog) are out of reach. The menu entry **Narzędzia zegara** talks to
-[smartclock2tool](https://github.com/SychPL/smartclock2tool) for exactly those, through a bridge with a closed list
-of operations.
-
-Helios never receives root or a shell through this. It asks, the tool shows you what is being asked and by whom,
-and after you agree the result is a permission Helios then uses on its own. Without the tool installed the entry
-offers to fetch it and nothing else changes. The contract is [SPEC 0.12](docs/SPEC-0.12-tools-bridge.md).
-
-## Hardware and firmware
-
-Built and verified on a **Lenovo Smart Clock 2** (MT8167, Android 10), retail
-firmware `LenovoCD-24502F_ROW_1.2.2.627_220105`. The dock lamp and phone
-charging detection use the OEM binder service of the Lenovo charging dock, so
-those two features need the dock; everything else works without it.
-
-The clock ships with no launcher, no browser and no ADB. Getting an APK onto it
-for the first time is the hard part, and it is covered in
-**[docs/INSTALL.md](docs/INSTALL.md)** - either with ADB over Wi-Fi via
-[smartclock2tool](https://github.com/SychPL/smartclock2tool), or with the
-TalkBack trick that needs no cable and no root.
-
-## Install
-
-1. Get an APK onto the clock - [docs/INSTALL.md](docs/INSTALL.md).
-2. Install the Home Assistant integration from HACS as a custom repository:
-   `https://github.com/SychPL/ha-helios`, then restart Home Assistant.
-3. Pair: on the clock pick your Home Assistant, in Home Assistant add the
-   **Helios** integration, type the six-digit code on the clock.
-4. Optional: publish a dashboard. The `ha/` directory holds example manifests
-   and `tools/` holds the publishers. Read
-   [docs/ha-dashboard.md](docs/ha-dashboard.md) first - the manifests describe
-   one particular home and are meant to be edited, not deployed as they are.
-
-Full walkthrough with screenshots: [docs/ha-integration.md](docs/ha-integration.md)
-(Polish; an English summary is in [docs/INSTALL.md](docs/INSTALL.md)).
-
-## Build
-
-```bash
-export JAVA_HOME="/path/to/jbr"        # the JDK that ships with Android Studio
-./gradlew testDebugUnitTest assembleDebug lintDebug
+```sh
+git clone https://github.com/joey12725/helios-agent-clock && cd helios-agent-clock
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew assembleDebug
 ```
 
-`local.properties` points at your Android SDK; platform 35 and build-tools
-36.0.0 are needed. The result is `app/build/outputs/apk/debug/app-debug.apk`.
-Java 8 language level, minSdk 27 and targetSdk 29, no AndroidX - the clock runs
-Android 10 and the app is deliberately small and old-fashioned.
+**2. Install over ADB.** Turn on ADB with [smartclock2tool](https://github.com/SychPL/smartclock2tool) (`ROOT + ADB`;
+no cable route: [docs/install.md](docs/install.md)), then:
 
-The wake-word model, the ARMv7 engine and the fonts are vendored with their
-licenses and SHA-256 provenance under `app/src/main/assets/` and
-`app/src/main/jniLibs/`.
+```sh
+adb connect <clock-ip>:5555
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell pm grant io.github.joey12725.helios.agent android.permission.RECORD_AUDIO
+adb shell am start -n io.github.joey12725.helios.agent/pl.mateusz.helios.MainActivity
+```
 
-## Version compatibility
+**3. Pair with Home Assistant.** Install [ha-helios](https://github.com/SychPL/ha-helios), add the **Helios**
+integration, and type its six-digit code on the clock.
 
-Starting with 0.21, the app and `ha-helios` use the same major and minor number
-for a feature release: Helios 0.21.x pairs with `ha-helios` 0.21.x. Patch
-numbers can advance independently. The editor shows each paired clock's app
-version and the minimum app version required by the dashboard. It refuses to
-save if any clock using that dashboard is older or its version is unknown.
-Update those clocks first, or give the newer clock its own dashboard. Older
-cards can still run on older app versions; the editor checks the actual cards.
-The device WebSocket protocol has its own version number.
+**4. Give it a home screen.** Copy [examples/home-assistant/packages/agent_clock.yaml](examples/home-assistant/packages/agent_clock.yaml)
+into your HA `packages/`, restart, create a dashboard, paste
+[examples/home-assistant/dashboard.yaml](examples/home-assistant/dashboard.yaml) into its raw configuration editor, and
+pick that dashboard for the clock in the sidebar's **Helios** panel. Say "Okay Nabu" and Assist answers on the clock.
 
-## Status and scope
+**5. Optional: call your agent.** Run the [reference bridge](bridge/hermes_bridge.py) next to Hermes and import an
+`agent-call.json`: [docs/hermes.md](docs/hermes.md).
 
-This is a personal project that happens to be useful. It is verified on exactly
-one clock, one Home Assistant (2026.8.3) and one Music Assistant (2.10.3). The
-device protocol between the app and the integration is versioned separately.
+## Features
 
-Documentation is mostly in Polish: the specifications under `docs/` (`SPEC-*`)
-are the authoritative description of every feature, and `docs/INSTALL.md` plus
-this README are the English entry points. Issues and pull requests in English
-are welcome.
+| Area | What you get | Needs |
+| --- | --- | --- |
+| **Home screen** | A large clock and date, 1-6 glass buttons that run Home Assistant actions (tap and hold, with a ring that shows HA's answer), configured from a dashboard and reloaded on save | Home Assistant + ha-helios |
+| **Calls** | Wake word or button starts a full-duplex call; pre-roll so a command spoken with the wake word isn't lost; mute, hang-up, timer; resumes a dropped link; "goodnight" opening from a hold action | A call bridge ([reference Hermes bridge](docs/hermes.md) included) |
+| **Assist fallback** | Without a bridge, or when it is down, the same wake word and button go to your HA Assist pipeline, drawn on the same call screen | Home Assistant Assist |
+| **Avatar** | An animated character on the call screen: lipsync, blinking, pose changes the agent can pick. Bring your own pack (`manifest.json` + frames); a CC0 placeholder ships | Nothing |
+| **Wake word** | On-device microWakeWord; Okay Nabu bundled, or push any microWakeWord v2 model | Nothing |
+| **Music** | The clock as a Music Assistant (Sendspin) player with output-delay sync, and a now-playing pill with pause and next for any HA media player | Music Assistant |
+| **Volume keys** | While a chosen TV or speaker plays, the clock's volume keys control it | Home Assistant |
+| **Alarm line** | The next alarm under the date and a sheet of up to four pills (weekdays, weekend, gentle, skip next in the example); times live in HA helpers | Home Assistant |
+| **Night skin** | Near-black with a dim rose clock, from the light sensor, an HA entity or the screensaver; the first touch only wakes the screen | Nothing |
+| **Helios pages** | All of upstream Helios's tile dashboard, screensaver, Assist and settings, one swipe away | Home Assistant + ha-helios |
 
-## Contributors
+Your assistant's name, buttons, entities, avatar, wake word and agent endpoint are all configuration:
+[docs/configuration.md](docs/configuration.md).
 
-[Mark Graham](https://github.com/markgraham924) created the English interface
-translations and the original Spotify, Assist and Predbat cards in his fork.
-They were adapted for Helios 0.21; [NOTICE](NOTICE) links the source commits.
+## How it fits together
 
-## Licensing
+```
+                 Lenovo Smart Clock 2 (Helios Agent)
+  wake word ──▶ ┌───────────────────────────────────┐
+  (on device)   │ home screen · call screen · avatar │
+                └──┬──────────────┬───────────────┬──┘
+     HA WebSocket  │              │ wss:// call   │ Sendspin
+  (dashboard,      ▼              ▼               ▼
+   states, Assist) Home Assistant  call bridge ──▶ Hermes Agent API
+                   + ha-helios     (bridge/)   ──▶ STT / TTS server
+                                                  Music Assistant
+```
 
-Apache License 2.0 - see [LICENSE](LICENSE) and [NOTICE](NOTICE). The app
-vendors code and a model from the Home Assistant Android companion app under
-the same license; attribution and provenance are in `NOTICE` and in the
-`provenance.json` files next to the vendored assets.
+The call bridge is optional: without it the clock uses Home Assistant Assist. The bridge protocol is small and
+documented, so any voice agent can sit behind it: [docs/call-protocol.md](docs/call-protocol.md).
 
-## Related repositories
+## Documentation
 
-- [SychPL/ha-helios](https://github.com/SychPL/ha-helios) - the Home Assistant
-  integration (HACS).
-- [SychPL/smartclock2tool](https://github.com/SychPL/smartclock2tool) - root,
-  ADB over Wi-Fi and SSH on the Smart Clock 2, and the install trick that needs
-  neither.
+- [Install](docs/install.md): build, ADB, pairing, the hidden menu, troubleshooting.
+- [Home Assistant setup](docs/home-assistant.md): the example package and dashboard, Music Assistant, a compatibility note for ha-helios.
+- [Configuration](docs/configuration.md): the `agent:` section, files on the clock, build properties.
+- [Connect a Hermes agent](docs/hermes.md): through Assist, or with the reference call bridge.
+- [Pose packs](docs/pose-packs.md): bring your own avatar.
+- [Wake word](docs/wake-word.md): use your own model; how [wakeword-lab](https://github.com/joey12725/wakeword-lab) fits.
+- [Call protocol](docs/call-protocol.md) and [architecture](docs/architecture.md).
+- Upstream Helios: [README](docs/upstream/README.md), [install](docs/INSTALL.md), [dashboard schema](docs/ha-dashboard.md) and the specs in `docs/`.
 
-The Polish README that documented the 0.5 to 0.8 development is kept as
-[README.pl.md](README.pl.md).
+## Development
+
+```sh
+./gradlew testDebugUnitTest assembleDebug                               # app: ~400 JVM tests, debug APK
+uv run --with pytest --with websockets --with httpx pytest bridge -q   # reference bridge
+uv run tools/check_examples.py                                          # example HA files vs the app's test copy
+uv run tools/make_placeholder_poses.py                                  # regenerate the placeholder avatar
+tools/render_screenshots.sh                                             # regenerate docs/images (headless Chromium)
+```
+
+CI runs the first three on every push: [.github/workflows/ci.yml](.github/workflows/ci.yml). New code lives in
+`app/src/main/java/io/github/joey12725/helios/agent/`; upstream files changed for it are listed in
+[MODIFICATIONS.md](MODIFICATIONS.md).
+
+## License and credits
+
+Apache License 2.0 ([LICENSE](LICENSE)), the same as upstream; see [NOTICE](NOTICE).
+
+- [Helios](https://github.com/SychPL/helios) by Mateusz Sych is the base of this project, with contributions adapted
+  from Mark Graham's fork. Its full history is kept in this repository.
+- [ha-helios](https://github.com/SychPL/ha-helios) (MIT) and [smartclock2tool](https://github.com/SychPL/smartclock2tool)
+  by Mateusz Sych do the Home Assistant pairing and the clock's ADB.
+- The wake-word engine and the Okay Nabu model come from the [Home Assistant Android app](https://github.com/home-assistant/android)
+  and [microWakeWord](https://github.com/kahrendt/microWakeWord) (Apache-2.0).
+- Fonts: Geist and Geist Mono (SIL OFL 1.1). Icons: Material Design Icons (Apache-2.0).
+- The placeholder avatar is CC0.
+
+Not affiliated with Lenovo, Google, Nous Research or the Home Assistant project.

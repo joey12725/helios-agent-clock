@@ -25,3 +25,9 @@ bridge.json
 *.key
 *.p12
 *.dex
+
+# Helios Agent: local-only files
+.pytest_cache/
+agent-call.json
+*.keystore.*
+/docs/mockups/*.png
