@@ -1,0 +1,99 @@
+{
+ "version": 1,
+ "name": "Placeholder orb",
+ "license": "CC0-1.0",
+ "frame": {
+  "w": 320,
+  "h": 480
+ },
+ "defaults": {
+  "idle": "neutral",
+  "listening": "listening",
+  "thinking": "thinking",
+  "speaking": "neutral",
+  "sleeping": "sleeping",
+  "error": "error",
+  "call_connecting": "calling",
+  "ended": "wave"
+ },
+ "poses": {
+  "neutral": {
+   "category": "core",
+   "desc": "standing still, friendly smile",
+   "use_when": "idle and default speaking",
+   "frames": {
+    "a": "neutral/a.webp",
+    "t": "neutral/t.webp",
+    "b": "neutral/b.webp",
+    "tb": "neutral/tb.webp"
+   }
+  },
+  "listening": {
+   "category": "core",
+   "desc": "head tilted, sound arcs at the left",
+   "use_when": "the assistant is listening",
+   "frames": {
+    "a": "listening/a.webp",
+    "t": "listening/t.webp",
+    "b": "listening/b.webp",
+    "tb": "listening/tb.webp"
+   }
+  },
+  "thinking": {
+   "category": "core",
+   "desc": "hand at chin, thought dots",
+   "use_when": "the assistant is working on a reply",
+   "frames": {
+    "a": "thinking/a.webp",
+    "t": "thinking/t.webp",
+    "b": "thinking/b.webp",
+    "tb": "thinking/tb.webp"
+   }
+  },
+  "sleeping": {
+   "category": "core",
+   "desc": "eyes closed, floating z's",
+   "use_when": "night or idle sleep",
+   "frames": {
+    "a": "sleeping/a.webp"
+   }
+  },
+  "error": {
+   "category": "core",
+   "desc": "crossed eyes, wobbly mouth",
+   "use_when": "something went wrong",
+   "frames": {
+    "a": "error/a.webp"
+   }
+  },
+  "calling": {
+   "category": "call",
+   "desc": "holding a handset, ringing arcs",
+   "use_when": "a call is connecting",
+   "frames": {
+    "a": "calling/a.webp",
+    "t": "calling/t.webp",
+    "b": "calling/b.webp",
+    "tb": "calling/tb.webp"
+   }
+  },
+  "wave": {
+   "category": "call",
+   "desc": "one arm raised in a wave, happy eyes",
+   "use_when": "greeting or goodbye",
+   "frames": {
+    "a": "wave/a.webp",
+    "t": "wave/t.webp"
+   }
+  },
+  "cheer": {
+   "category": "gesture",
+   "desc": "sparkles around the head",
+   "use_when": "good news",
+   "frames": {
+    "a": "cheer/a.webp",
+    "t": "cheer/t.webp"
+   }
+  }
+ }
+}

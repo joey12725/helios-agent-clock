@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): routes volume keys through the agent home screen. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import android.app.Activity;
@@ -38,6 +39,8 @@ final class MusicLibraryDialog {
 
     MusicLibraryDialog(Activity activity,HeliosService service){this.activity=activity;this.service=service;}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
+    /** Agent edition: hardware keys while the library is open (volume keys go to the TV while it plays). */
+    android.content.DialogInterface.OnKeyListener keys;
     boolean isShowing(){return dialog!=null&&dialog.isShowing();}
     void close(){if(dialog!=null){dialog.dismiss();dialog=null;}}
 
@@ -79,6 +82,7 @@ final class MusicLibraryDialog {
         if(window!=null){window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT);
             window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}
         dialog.setOnDismissListener(d->hideKeyboard());
+        if(keys!=null)dialog.setOnKeyListener(keys);
         dialog.show();
         showRecent();loadPlayers();
     }

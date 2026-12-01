@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Agent Call provisioning from adb (see docs/hermes.md). DUMP is held by the adb shell, never by third-party apps. -->
+        <activity
+            android:name="io.github.joey12725.helios.agent.AgentProvisionActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

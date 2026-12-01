@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): made public so the wake-word detector and call audio share it. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import java.util.Arrays;
@@ -14,7 +15,7 @@ import java.util.Arrays;
  *
  * ponytail: heuristic workaround, remove once the foreign 48 kHz stereo capture client (see wake_level "active=") is gone.
  */
-final class AdaptiveDecimator {
+public final class AdaptiveDecimator {
     static final int MIN_FACTOR=1,MAX_FACTOR=12;
     static final double TOLERANCE=.08;
     private final int targetRate,windowMs;
@@ -25,10 +26,10 @@ final class AdaptiveDecimator {
     private long windowSamples,windowStartMs=Long.MIN_VALUE;
     private double measuredRate;
 
-    AdaptiveDecimator(int targetRate,int windowMs){this.targetRate=targetRate;this.windowMs=windowMs;}
+    public AdaptiveDecimator(int targetRate,int windowMs){this.targetRate=targetRate;this.windowMs=windowMs;}
 
     /** Feeds raw mic samples read at nowMs (elapsedRealtime); decimated output becomes available through poll(). */
-    void push(short[] in,int count,long nowMs){
+    public void push(short[] in,int count,long nowMs){
         if(count<=0)return;
         if(windowStartMs==Long.MIN_VALUE){
             // the first chunk was captured before this moment: start the window now but keep those samples out of the rate estimate
@@ -73,9 +74,9 @@ final class AdaptiveDecimator {
         out[outLen++]=sample;
     }
     /** Decimated samples waiting for poll(). */
-    int available(){return outLen-outRead;}
+    public int available(){return outLen-outRead;}
     /** Copies up to max decimated samples into dst at off; returns the count (0 when nothing is ready). */
-    int poll(short[] dst,int off,int max){
+    public int poll(short[] dst,int off,int max){
         int n=Math.min(max,available());
         if(n<=0)return 0;
         System.arraycopy(out,outRead,dst,off,n);outRead+=n;
@@ -83,10 +84,10 @@ final class AdaptiveDecimator {
         return n;
     }
     /** True once the first rate measurement completed and output flows. */
-    boolean calibrated(){return calibrated;}
+    public boolean calibrated(){return calibrated;}
     /** Current decimation factor (1 = passthrough, 6 = the observed flood). */
-    int factor(){return factor;}
+    public int factor(){return factor;}
     /** Rate measured over the most recent window, raw samples per second. */
-    double measuredRate(){return measuredRate;}
+    public double measuredRate(){return measuredRate;}
     private static int clamp(int k){return Math.max(MIN_FACTOR,Math.min(MAX_FACTOR,k));}
 }

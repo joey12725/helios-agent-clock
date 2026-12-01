@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): no silent self-update. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import java.util.ArrayList;
@@ -53,7 +54,7 @@ final class ToolsMenu {
         if (state.rooted() && !state.recordAudio) items.add(PERMISSION_MIC);
         if (state.rooted() && !state.canWriteSettings) items.add(ALLOW_BRIGHTNESS);
         if (state.rooted() && state.declaresHome && !state.isHome) items.add(SET_HOME);
-        if (state.rooted()) items.add(SILENT_UPDATE);   // installs our own update with no installer dialog
+        if (state.rooted() && BuildConfig.SELF_UPDATE) items.add(SILENT_UPDATE); // installs our own update with no installer dialog; off in the Agent edition
         return items;
     }
 }

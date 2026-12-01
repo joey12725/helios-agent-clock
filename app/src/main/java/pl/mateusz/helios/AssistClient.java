@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): reports playback loudness for the avatar lipsync. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 import android.content.Context;
 import android.media.*;
@@ -14,7 +15,9 @@ import java.util.function.Supplier;
 
 /** One user-triggered Assist session; audio is never captured while idle. */
 public final class AssistClient {
-    public interface Listener { void onState(String text); void onEvent(String event,String detail); }
+    public interface Listener { void onState(String text); void onEvent(String event,String detail);
+        /** Agent edition: loudness 0..1 of the reply being played (~every 40 ms), from a Visualizer on the player's session. Not called when the device has no Visualizer. */
+        default void onPlaybackLevel(float level){} }
     private final Context ctx;
     private final JSONObject config;
     private final Listener listener;
@@ -186,7 +189,16 @@ public final class AssistClient {
             player.setOnErrorListener((p,what,extra)->{failed.set(true);finished.set(true);return true;});
             player.setDataSource(url);player.prepareAsync();state(I18n.t("Odpowiadam…"));
             long deadline=SystemClock.elapsedRealtime()+30000;
-            while(!closed&&!finished.get()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(50);
+            android.media.audiofx.Visualizer meter=null;boolean meterTried=false;
+            android.media.audiofx.Visualizer.MeasurementPeakRms rms=new android.media.audiofx.Visualizer.MeasurementPeakRms();
+            try{
+                while(!closed&&!finished.get()&&SystemClock.elapsedRealtime()<deadline){
+                    // Agent avatar lipsync: measure what the player outputs; any failure just leaves the synthetic flap in charge
+                    if(!meterTried&&player.isPlaying()){meterTried=true;try{meter=new android.media.audiofx.Visualizer(player.getAudioSessionId());meter.setMeasurementMode(android.media.audiofx.Visualizer.MEASUREMENT_MODE_PEAK_RMS);meter.setEnabled(true);}catch(Exception|LinkageError e){if(meter!=null)meter.release();meter=null;log("playback_meter","unavailable "+e.getClass().getSimpleName());}}
+                    if(meter!=null){try{if(meter.getMeasurementPeakRms(rms)==android.media.audiofx.Visualizer.SUCCESS)listener.onPlaybackLevel(io.github.joey12725.helios.agent.TalkFlap.fromMillibels(rms.mRms));}catch(Exception ignored){}}
+                    SystemClock.sleep(meter!=null?40:50);
+                }
+            }finally{if(meter!=null){try{meter.setEnabled(false);}catch(Exception ignored){}meter.release();}listener.onPlaybackLevel(0);}
             if(closed||failed.get()||!finished.get())throw new IOException("Playback failed or cancelled");
             log("playback_completed","");
         }finally{player.release();}

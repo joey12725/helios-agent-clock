@@ -1,0 +1,11 @@
+{
+  "type": "micro",
+  "wake_word": "Okay Nabu",
+  "model": "okay_nabu.tflite",
+  "note": "Bundled default (Home Assistant's Okay Nabu, see MODELS-LICENSE and provenance.json). Put your own microWakeWord v2 model in <external files dir>/wakeword/ to replace it; see docs/wake-word.md.",
+  "micro": {
+    "probability_cutoff": 0.85,
+    "sliding_window_size": 5,
+    "feature_step_size": 10
+  }
+}

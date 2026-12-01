@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): Music Assistant output delay (set_output_delay). See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import org.java_websocket.client.WebSocketClient;
@@ -54,6 +55,8 @@ final class SendspinClient {
         /** MA asked for a player volume (0-100): the service applies it to the device and confirms with reportVolume(). */
         default void onVolumeCommand(int percent){}
         default void onMuteCommand(boolean muted){}
+        /** MA set this player's output delay (0-5000 ms, MA > player > Static playback delay): the service persists it. */
+        default void onOutputDelay(int ms){}
         /** A run of at least five chunks dropped as late (audible gap). */
         default void onGap(int count,long lateMs){}
     }
@@ -90,6 +93,8 @@ final class SendspinClient {
     private volatile String[] pendingFormat;
     private volatile List<String> supportedCommands=Collections.emptyList();
     private volatile int volume=100;private volatile boolean muted;
+    /** How late the speaker itself plays (HAL buffer, AudioTrack): chunks are released this much earlier. Set by MA (set_output_delay) and reported in client/state. */
+    private volatile int outputDelayMs;
     private volatile State state=State.NONE;
     /** Logical UI session, separate from the buffer: starts with the first audio frame after stream/start, ends only on stopped/idle, disconnect or stop(). WebSocket thread only. */
     private boolean sessionActive;
@@ -119,8 +124,13 @@ final class SendspinClient {
     void reportVolume(int percent,boolean muted){
         Socket s=socket;if(s==null||!s.helloDone)return;
         volume=Math.max(0,Math.min(100,percent));this.muted=muted;
-        try{s.send(new JSONObject().put("type","client/state").put("payload",new JSONObject().put("player",new JSONObject().put("volume",volume).put("muted",muted).put("output_delay_ms",0))).toString());}catch(Exception ignored){}
+        try{s.send(new JSONObject().put("type","client/state").put("payload",new JSONObject().put("player",new JSONObject().put("volume",volume).put("muted",muted).put("output_delay_ms",outputDelayMs)
+            // legacy hello: a state list carries only the delay command and extends the hello's volume/mute (aiosendspin 11); MA then offers "Static playback delay"
+            .put("supported_commands",new JSONArray().put("set_output_delay")))).toString());}catch(Exception ignored){}
     }
+    /** Restores the persisted delay before start(); MA can change it later. */
+    void setOutputDelayMs(int ms){outputDelayMs=Math.max(0,Math.min(5000,ms));}
+    int outputDelayMs(){return outputDelayMs;}
     List<String> supportedCommands(){return supportedCommands;}
     boolean connected(){Socket s=socket;return s!=null&&s.helloDone;}
     /** Transport controls only (play, pause, next, previous, stop); volume goes through the MA API to this player, never to the group. */
@@ -234,6 +244,10 @@ final class SendspinClient {
                     // the service owns the device volume and the sink mute; it confirms with reportVolume() on the main thread, in arrival order
                     if(command.equals("volume")&&p.has("volume"))listener.onVolumeCommand(Math.max(0,Math.min(100,p.getInt("volume"))));
                     else if(command.equals("mute")&&p.has("mute"))listener.onMuteCommand(p.getBoolean("mute"));
+                    else if(command.equals("set_output_delay")||command.equals("set_static_delay")){
+                        String key=p.has("output_delay_ms")?"output_delay_ms":"static_delay_ms";
+                        if(p.has(key)){setOutputDelayMs(p.getInt(key));listener.onOutputDelay(outputDelayMs);reportVolume(volume,muted);}
+                    }
                 }
                 break;}
             default:break; // unknown message types are ignored on purpose
@@ -303,7 +317,7 @@ final class SendspinClient {
                 synchronized(queueLock){
                     head=queue.peek();gen=sink.generation();
                     if(head!=null&&clock.known()){
-                        long target=clock.toLocalMicros(head.serverMicros),now=micros();lateness=now-target;
+                        long target=clock.toLocalMicros(head.serverMicros)-outputDelayMs*1000L,now=micros();lateness=now-target;
                         if(lateness>LATE_MICROS){queue.poll();queuedBytes-=head.pcm.length;drop=true;}
                         else if(now<target-LEAD_MICROS){wait=true;waitMicros=target-LEAD_MICROS-now;}
                         else{queue.poll();queuedBytes-=head.pcm.length;}

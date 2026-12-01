@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): hosts AgentShell (home screen, calls, avatar, wake word, night skin, volume keys). See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import android.Manifest;
@@ -38,7 +39,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         if(action==android.view.MotionEvent.ACTION_DOWN&&dashboard!=null)dashboard.touched(); // before the night clock swallows the gesture
         // The touch that ends the night clock only wakes the panel (SPEC 0.13 pkt 5): the whole gesture is
         // swallowed, not just its first event, or the finger would still land on whatever tile is underneath.
-        if(dashboard!=null&&dashboard.nightVisible()){
+        if(agent!=null&&agent.asleep()){ // Agent: the night clock is the Agent home under its night skin
             if(action==android.view.MotionEvent.ACTION_DOWN){swallowGesture=true;wakePanel();}
             if(swallowGesture){if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)swallowGesture=false;return true;}
         }
@@ -56,8 +57,9 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     private final ExecutorService network=Executors.newSingleThreadExecutor();
     private final ExecutorService diagnostics=Executors.newSingleThreadExecutor();
     private final ExecutorService audio=Executors.newSingleThreadExecutor();
-    private WakeWordListener wakeListener;
     private DashboardView dashboard;
+    /** Agent edition: home screen, avatar, wake word, Agent Call, night skin, volume keys (see AgentShell). */
+    private AgentShell agent;
     private NavigationMenu navigation;
     private JSONObject config;
     private HeliosService service;
@@ -85,11 +87,11 @@ public final class MainActivity extends Activity implements AssistClient.Listene
             service.setAppearanceListener((appearance,background)->{
                 applyScreensaverConfig(appearance.screensaver);
                 dashboard.setBackdrop(background,appearance.image?appearance.dim:0);dashboard.applyTheme();});
-            service.setOnDeviceChanged(id->{if(pairing&&id!=null){pairing=false;dashboard.setMessage(I18n.t("Sparowano z HA"));main.postDelayed(()->{if(!isDestroyed())dashboard.setMessage("");},4000);}});
+            service.setOnDeviceChanged(id->{if(pairing&&id!=null){pairing=false;message(I18n.t("Sparowano z HA"),false);main.postDelayed(()->{if(!isDestroyed())message("",false);},4000);}});
             service.setOnConnectionChanged(()->{config=service.connection();detachHa();if(resumed)attachHa();}); // diagnostics_url and the HA client follow every persisted change
-            service.setOnAuthInvalid(()->dashboard.setMessage(I18n.t("HA odrzucił token - sparuj ponownie")));
-            service.setOnChannelIssue(text->dashboard.setMessage(text));
-            service.setOnStatus(text->dashboard.setMessage(text));
+            service.setOnAuthInvalid(()->message(I18n.t("HA odrzucił token - sparuj ponownie"),true));
+            service.setOnChannelIssue(text->message(text,false));
+            service.setOnStatus(text->message(text,false));
             service.setMusicListener(snapshot->{
                 musicActive=snapshot.ui!=MusicSession.Ui.NONE; // a paused queue is still listening, so it blocks too
                 dashboard.musicInfo(snapshot.remoteInfo);
@@ -116,12 +118,14 @@ public final class MainActivity extends Activity implements AssistClient.Listene
                 }
                 if(received==null&&specRaw==null){spec=DashboardSpec.fallback();dashboard.setSpec(spec,MainActivity.this::tap);}
                 configIssue=issue;connectionIssue=null;states=snapshot;live=true;decideVisibility();dashboard.connected(true);renderDashboard();
+                agent.states(snapshot);
                 subscribeForecast(); // the layout names the weather entity, so the forecast can only be asked for once it is here
                 scheduleDayPlans();
             });
         }
-        @Override public void onStates(Map<String,EntityStates.Entity> snapshot){update(()->{states=snapshot;live=true;decideVisibility();renderDashboard();});}
-        @Override public void onUnavailable(String reason){update(()->{live=false;connectionIssue=reason;dashboard.connected(false);closePanel();renderDashboard();});}
+        @Override public void onStates(Map<String,EntityStates.Entity> snapshot){update(()->{states=snapshot;live=true;decideVisibility();renderDashboard();agent.states(snapshot);});}
+        @Override public void onAgent(JSONObject raw,io.github.joey12725.helios.agent.home.AgentHomeConfig agentConfig,String issue){update(()->agent.onAgent(raw,agentConfig,issue));}
+        @Override public void onUnavailable(String reason){update(()->{live=false;connectionIssue=reason;dashboard.connected(false);closePanel();renderDashboard();agent.states(java.util.Collections.emptyMap());});} // stale "playing" must not keep the volume keys on the TV route
         @Override public void onSessionStarted(){main.post(()->{forecastFor=null;dashboard.tomorrow(null);readUnits();});} // subscriptions die with the session, so the next layout asks again
     };
     private Dialog panel;
@@ -131,6 +135,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     private Runnable panelRefresh; // re-renders the open cover panel from the latest states (both rows, button availability)
     private AssistClient voice;
     private boolean resumed,busy,recording,pendingVoice,pairing;
+    private Runnable pendingAgentCall; // an Agent call that waits for the microphone permission (request code 3)
     private final Runnable tick=new Runnable(){public void run(){
         Date now=new Date();
         Locale language=I18n.locale();
@@ -151,6 +156,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
             int lux=Math.round(event.values[0]);
             screensaver.lux(lux);
             if(service!=null)service.setLux(lux); // the room's light level is worth having in HA on its own
+            if(agent!=null)agent.setLux(lux); // Agent night skin: agent.night lux hysteresis
             applyScreensaver(); // a lamp switched on must not wait for the next second
         }
         public void onAccuracyChanged(android.hardware.Sensor sensor,int accuracy){}
@@ -161,6 +167,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
      */
     private String panelWanted(){
         if(busy)return I18n.t("rozmowa");
+        if(agent!=null&&agent.callActive())return "agent call";
         if(pairing)return I18n.t("parowanie");
         if(musicActive)return I18n.t("muzyka");
         if(panel!=null)return I18n.t("panel rolet");
@@ -187,8 +194,8 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         String wait=night?null:I18n.t("tryb=")+screensaver.mode()+I18n.t(" blokada=")+(blocked==null?I18n.t("odliczanie"):blocked);
         if(wait!=null&&!wait.equals(lastWait))onEvent("screensaver_wait",wait);
         lastWait=wait;
-        if(night==dashboard.nightVisible())return;
-        dashboard.night(night);
+        if(night==agent.asleep())return;
+        agent.setAsleep(night); // Agent: instead of upstream's black night layer, the Agent home under its night skin
         // One arbiter of brightness, or the touch boost fights the night clock. Dimming to nothing is right in a
         // dark bedroom and wrong in daylight, where it would hide the slideshow instead of showing it.
         if(night&&screensaver.mode()==ScreensaverPolicy.Mode.DARK){main.removeCallbacks(unboost);dim();}
@@ -220,7 +227,10 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
-        dashboard=new DashboardView(this);setContentView(dashboard);
+        dashboard=new DashboardView(this);
+        agent=new AgentShell(this,dashboard,agentHost);setContentView(agent.root());
+        String cachedAgent=getSharedPreferences("helios",MODE_PRIVATE).getString("agent_home",null); // the last accepted "agent" document, until HA answers
+        if(cachedAgent!=null)try{JSONObject raw=new JSONObject(cachedAgent);agent.onAgent(raw,io.github.joey12725.helios.agent.home.AgentHomeConfig.parse(raw),null);}catch(Exception ignored){}
         sensors=(android.hardware.SensorManager)getSystemService(Context.SENSOR_SERVICE);
         lightSensor=sensors==null?null:sensors.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT);
         // a clock without a working light sensor simply never dims: the panel behaves exactly as before
@@ -240,6 +250,11 @@ public final class MainActivity extends Activity implements AssistClient.Listene
             public String screensaverLabel(){
                 return I18n.t("Wygaszacz: ciemno ≤ ")+screensaver.darkEnter()+I18n.t(" lx (teraz ")+(screensaver.luxKnown()?screensaver.lux()+" lx":I18n.t("brak odczytu"))+")";
             }
+            public void agentSetup(){agent.setupDialog();}
+            public void heliosPages(){agent.showHelios();}
+            public void callAgent(){
+                try{agent.startCall("button",null,null);}catch(IllegalStateException e){Toast.makeText(MainActivity.this,e.getMessage(),Toast.LENGTH_LONG).show();} // asks for the microphone itself and starts the call once granted
+            }
             public void screensaverStep(){
                 int[] steps={1,2,3,5,8,12,20};int next=steps[0];
                 for(int i=0;i<steps.length;i++)if(steps[i]==screensaver.darkEnter()){next=steps[(i+1)%steps.length];break;}
@@ -249,6 +264,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
             }
         });
         dashboard.onBrandHold(()->navigation.show());
+        navigation.setKeyListener(agent.keys());
         String saved=getSharedPreferences("helios",MODE_PRIVATE).getString("connection",null);
         if(saved!=null)try{config=new JSONObject(saved);}catch(Exception ignored){}
         MdiIcons.install(this); // before the cache parse: a version-6 layout names its icons by mdi: catalogue
@@ -270,18 +286,18 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     }
     @Override public void onResume(){super.onResume();resumed=true;
         // the reading from before we went away says nothing about the room we came back to
-        screensaver.forget();
+        screensaver.forget();agent.onResume();
         if(sensors!=null&&lightSensor!=null)sensors.registerListener(light,lightSensor,android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
-        tick.run();attachHa();if(pendingVoice){pendingVoice=false;startVoice();}else startWake();dashboard.post(()->onEvent("dashboard_visible","width="+dashboard.getWidth()+" height="+dashboard.getHeight()+" free_mb="+getFilesDir().getUsableSpace()/1048576+" log_kb="+new java.io.File(getFilesDir(),"assist-events.jsonl").length()/1024));}
+        tick.run();attachHa();if(pendingVoice){pendingVoice=false;startVoice();}else if(pendingAgentCall!=null){Runnable r=pendingAgentCall;pendingAgentCall=null;r.run();}else startWake();dashboard.post(()->onEvent("dashboard_visible","width="+dashboard.getWidth()+" height="+dashboard.getHeight()+" free_mb="+getFilesDir().getUsableSpace()/1048576+" log_kb="+new java.io.File(getFilesDir(),"assist-events.jsonl").length()/1024));}
     @Override public void onPause(){resumed=false;if(service!=null)service.alertBlink(false); // no blink for a panel nobody can see or answer
         if(panel!=null&&panelItem!=null&&("climate".equals(panelItem.type)||"alerts".equals(panelItem.type)))closePanel(); // SPEC 0.20: the list too, its timers with it // SPEC 0.19: the thermostat panel goes with the app, its unsent draft dropped
         if(sensors!=null)sensors.unregisterListener(light);
         // the night clock goes away with its dimming: hiding the layer alone would leave the panel at 0.01
-        screensaver.forget();dashboard.night(false);restoreBrightness();
+        screensaver.forget();agent.setAsleep(false);restoreBrightness();agent.onPause();
         detachHa();stopWake();main.removeCallbacks(tick);if(voice!=null)voice.cancel();super.onPause();}
     @Override public void onDestroy(){main.removeCallbacks(toolsPoll);if(navigation!=null)navigation.close();closePanel();closeOnboarding();if(library!=null)library.close();
         // the service outlives this activity: a listener left behind holds the old view and its bitmaps
-        if(service!=null){service.setMusicListener(null);service.setAppearanceListener(null);}detachHa();try{unbindService(serviceConnection);}catch(IllegalArgumentException ignored){}stopWake();if(voice!=null)voice.cancel();audio.shutdown();network.shutdownNow();diagnostics.shutdown();super.onDestroy();}
+        if(service!=null){service.setMusicListener(null);service.setAppearanceListener(null);}detachHa();try{unbindService(serviceConnection);}catch(IllegalArgumentException ignored){}stopWake();if(voice!=null)voice.cancel();if(agent!=null)agent.release();audio.shutdown();network.shutdownNow();diagnostics.shutdown();super.onDestroy();}
     private void manualTalk(){
         if(config==null||config.optBoolean("auth_invalid",false)){connect();return;}
         if(busy){if(recording)voice.finishSpeech();else voice.cancel();return;}
@@ -290,8 +306,8 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
-        if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED){if(request==1){if(resumed)startVoice();else pendingVoice=true;}else startWake();}
-        else dashboard.setMessage(I18n.t("Zezwól na mikrofon, aby rozmawiać."));
+        if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED){message("",false);if(request==1){if(resumed)startVoice();else pendingVoice=true;}else if(request==3){if(resumed&&pendingAgentCall!=null){Runnable r=pendingAgentCall;pendingAgentCall=null;r.run();}}else startWake();}
+        else{pendingAgentCall=null;message(I18n.t("Zezwól na mikrofon, aby rozmawiać."),true);}
     }
     private static JSONObject get(String url,String token) throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setInstanceFollowRedirects(false);
@@ -370,6 +386,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     private void renderDashboard(){
         String issue=connectionIssue!=null?connectionIssue:configIssue;
         dashboard.setIssue(issue);navigation.status(issue==null?I18n.t("HA: połączono, dane aktualne"):issue);
+        if(agent!=null)agent.setIssue(issue);
         dashboard.render(states,visibility,live);
         observeAlertOffs();
         if(service!=null)service.alertBlink(resumed&&spec!=null&&AlertsModel.blink(spec.allItems(),states,live,silencedBlinks)); // SPEC 0.20 pkt 4b/4c
@@ -426,6 +443,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         });
         panel=details.dialog;panelItem=item;panelRefresh=()->details.refresh(states,live);
         details.dialog.setOnCancelListener(d->{panel=null;panelItem=null;panelRefresh=null;});
+        details.dialog.setOnKeyListener(agent.keys());
         details.dialog.show();
     }
     /** SPEC 0.19: the thermostat panel; every call re-checked against the entity as it is when it leaves (pkt 6). */
@@ -451,6 +469,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         });
         c.onUserClose=this::closePanel; // X, back, idle: the panel flushes its draft first, then goes the ordinary way
         panel=c.dialog;panelItem=item;panelRefresh=c::refresh;
+        c.dialog.setOnKeyListener(agent.keys());
         c.show();
     }
     /** SPEC 0.20: the list behind an alerts tile; "Zgaś" is re-checked against the states at the moment it leaves. */
@@ -481,6 +500,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         });
         d.onUserClose=this::closePanel;
         panel=d.dialog;panelItem=item;panelRefresh=d::refresh;
+        d.dialog.setOnKeyListener(agent.keys());
         d.show();
     }
     private void readUnits(){
@@ -494,7 +514,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     private void openMusicLibrary(){
         if(service==null||!service.musicConfigured()){Toast.makeText(this,I18n.t("Music Assistant nie jest skonfigurowany (Odśwież parowanie)"),Toast.LENGTH_LONG).show();return;}
         closePanel();dashboard.musicOverlay().closePanel();
-        library=new MusicLibraryDialog(this,service);library.show();
+        library=new MusicLibraryDialog(this,service);library.keys=agent.keys();library.show();
     }
     /** The word a question uses for the tile: its title, else the entity's own name, else the entity id. */
     private String dashboardLabel(DashboardSpec.Item item){
@@ -512,6 +532,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     /** Palette confirmation with finger-sized buttons; cancel, outside touch and dismiss all run onCancel without sending anything. */
     private void confirmDialog(String message,String okLabel,Runnable onOk,Runnable onCancel){
         panel=Theme.confirm(this,message,okLabel,()->{panel=null;onOk.run();},()->{panel=null;onCancel.run();});
+        if(panel!=null)panel.setOnKeyListener(agent.keys());
     }
     private void coverPanel(DashboardSpec.Item item){
         closePanel();
@@ -527,7 +548,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         panelButton(row,"▼",I18n.t("Zamknij"),item,"close_cover",true);
         Button close=Theme.button(this,I18n.t("Zamknij panel"),false,Theme.dp(this,17),Theme.dp(this,Theme.RADIUS));close.setOnClickListener(v->closePanel());
         LinearLayout.LayoutParams c=new LinearLayout.LayoutParams(-1,Theme.dp(this,56));c.topMargin=pad;column.addView(close,c);
-        dialog.setContentView(column);dialog.setCanceledOnTouchOutside(true);dialog.setOnCancelListener(d->{panel=null;panelTitle=null;panelItem=null;});
+        dialog.setContentView(column);dialog.setCanceledOnTouchOutside(true);dialog.setOnCancelListener(d->{panel=null;panelTitle=null;panelItem=null;});dialog.setOnKeyListener(agent.keys());
         if(dialog.getWindow()!=null){dialog.getWindow().setGravity(Gravity.CENTER);dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));}
         dialog.show();
     }
@@ -600,7 +621,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         panelRefresh.run();
         Dialog dialog=new Dialog(this);panel=dialog;panelItem=item;dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         dialog.setContentView(root,new android.view.ViewGroup.LayoutParams(Math.round(g.panel.w*s),Math.round(g.panel.h*s)));
-        dialog.setCanceledOnTouchOutside(true);dialog.setOnCancelListener(d->closePanel());
+        dialog.setCanceledOnTouchOutside(true);dialog.setOnCancelListener(d->closePanel());dialog.setOnKeyListener(agent.keys());
         if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));dialog.getWindow().setGravity(Gravity.CENTER);}
         dialog.show();
     }
@@ -609,39 +630,57 @@ public final class MainActivity extends Activity implements AssistClient.Listene
 
     // --- voice ---
     private void startVoice(){
-        if(busy||config==null||!resumed)return;busy=true;stopWake();recording=false;
+        if(busy||config==null||!resumed||agent.callActive())return;busy=true;stopWake();recording=false;
         voice=new AssistClient(this,config,()->service==null?null:service.deviceId(),this);
         final AssistClient current=voice;
-        audio.execute(()->{try{current.run();}finally{main.post(()->{busy=false;recording=false;if(isDestroyed())return;main.postDelayed(this::startWake,1000);});}});
+        audio.execute(()->{try{current.run();}finally{main.post(()->{busy=false;recording=false;if(agent!=null)agent.onAssistFinished();if(isDestroyed())return;main.postDelayed(this::startWake,1000);});}});
     }
-    private void stopWake(){if(wakeListener!=null){wakeListener.stop();wakeListener=null;}}
+    private void stopWake(){if(agent!=null)agent.stopWake();}
+    /**
+     * Agent edition: the on-device microWakeWord detector (AgentShell/WakeWordDetector) replaces upstream's WakeWordListener. A
+     * detection starts an Agent call with the pre-roll; when the bridge is unreachable the call falls back to HA Assist.
+     */
     private void startWake(){
-        if(!resumed||isDestroyed()||busy||config==null||config.optBoolean("auth_invalid",false)||wakeListener!=null)return; // SPEC 0.10 pkt 8.2: no socket to HA at all while the token is refused - the assist pipeline included
+        if(!resumed||isDestroyed()||busy||agent==null||agent.callActive()||agent.wakeRunning())return;
+        boolean haUsable=config!=null&&!config.optBoolean("auth_invalid",false); // SPEC 0.10 pkt 8.2: no Assist socket while the token is refused
+        if(!haUsable&&!agent.callUsable())return; // nothing could answer the wake word
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
-            dashboard.setMessage(I18n.t("Mikrofon wymaga zgody. Przytrzymaj HELIOS → Rozmowa."));
+            agent.setWakeStatus("Microphone needs permission: hold the clock for the menu, then Start a call.");
             if(!getSharedPreferences("helios",MODE_PRIVATE).getBoolean("microphone_requested",false)){
                 getSharedPreferences("helios",MODE_PRIVATE).edit().putBoolean("microphone_requested",true).apply();
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);
             }
             return;
         }
-        final WakeWordListener current=new WakeWordListener();wakeListener=current;
-        dashboard.setMessage(I18n.t("Uruchamiam nasłuch Okay Nabu…"));
-        audio.execute(()->{
-            boolean detected=false;String failure=null;
-            try{detected=current.listen(this,()->{
-                onEvent("wake_listening","Okay Nabu; local audio only");
-                main.post(()->{if(wakeListener==current&&resumed&&!busy)dashboard.setMessage("");});
-            },level->onEvent("wake_level",level));}catch(Exception|LinkageError error){failure=error.toString();}
-            final boolean found=detected;final String error=failure;
-            onEvent("wake_microphone_released",found?"detected":"stopped");
-            main.post(()->{
-                if(wakeListener!=current)return;wakeListener=null;
-                if(error!=null){onEvent("wake_error",error);dashboard.setMessage(I18n.t("Nasłuch hasła niedostępny.\nPrzytrzymaj HELIOS → Rozmowa."));}
-                else if(found&&resumed&&!busy){onEvent("wake_detected","Okay Nabu");wakePanel();startVoice();}
-            });
-        });
+        agent.setWakeStatus(null);
+        agent.startWake();
     }
+    private final AgentShell.Host agentHost=new AgentShell.Host(){
+        public HaDashboardClient ha(){return MainActivity.this.ha();}
+        public void startAssist(){
+            if(config==null||config.optBoolean("auth_invalid",false)){onEvent("agent_fallback_unavailable","not paired with HA");main.postDelayed(MainActivity.this::startWake,1000);return;}
+            wakePanel();startVoice();
+        }
+        public void cancelAssist(){if(voice!=null)voice.cancel();}
+        public boolean assistBusy(){return busy;}
+        public void wakePanel(){MainActivity.this.wakePanel();}
+        public void event(String event,String detail){onEvent(event,detail);}
+        public void showMenu(){navigation.show();}
+        public void callFinished(){main.postDelayed(MainActivity.this::startWake,300);}
+        public void voiceState(String state){if(service!=null)service.setVoiceState(state);}
+        public void recheckScreensaver(){applyScreensaver();}
+        public boolean resumed(){return resumed;}
+        public void voiceReady(){if(service!=null)service.onVoiceReady();}
+        public void startWake(){MainActivity.this.startWake();}
+        public void needMicrophone(Runnable then){pendingAgentCall=then;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},3);}
+    };
+    /** Upstream status text: the Helios pages' banner and, since those hide behind the Agent home, its status line too. */
+    private void message(String text,boolean sticky){dashboard.setMessage(text);if(agent!=null)agent.setMessage(text,sticky);}
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        if(agent!=null&&agent.onKey(event))return true; // volume keys go to the TV while it plays (agent.volume_routes)
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public void onPlaybackLevel(float level){main.post(()->{if(agent!=null)agent.onAssistLevel(level);});}
     /** Maps AssistClient events onto the telemetry voice state; null leaves the state unchanged. */
     static String voiceState(String event){
         switch(event){
@@ -723,7 +762,7 @@ public final class MainActivity extends Activity implements AssistClient.Listene
                 b.setOnClickListener(v->{
                     String current=typed.getText().toString();
                     if(key.equals("⌫")){if(!current.isEmpty())typed.setText(current.substring(0,current.length()-1));}
-                    else if(key.equals("OK")){String url=AddressInput.parse(current);if(url==null)dashboard.setMessage(I18n.t("Nieprawidłowy adres"));else showInstruction(root,s,allowLater,url,null);}
+                    else if(key.equals("OK")){String url=AddressInput.parse(current);if(url==null)message(I18n.t("Nieprawidłowy adres"),false);else showInstruction(root,s,allowLater,url,null);}
                     else if(current.length()<64)typed.setText(current+key);
                 });
             }
@@ -776,17 +815,17 @@ public final class MainActivity extends Activity implements AssistClient.Listene
     }
     /** unlock runs on every error path; a success closes the window. The service persists a 200 even if this activity is gone meanwhile. */
     private void startPairing(String url,String code,Runnable unlock){
-        if(service==null){dashboard.setMessage(I18n.t("Serwis Heliosa jeszcze startuje - spróbuj za chwilę"));unlock.run();return;}
-        dashboard.setMessage(I18n.t("Paruję z HA…"));
+        if(service==null){message(I18n.t("Serwis Heliosa jeszcze startuje - spróbuj za chwilę"),false);unlock.run();return;}
+        message(I18n.t("Paruję z HA…"),true);
         service.pair(url,code,error->{
             if(isDestroyed())return;
             if(error!=null){
-                dashboard.setMessage(error);config=service.connection();unlock.run();
+                message(error,false);config=service.connection();unlock.run();
                 if(error.startsWith(I18n.t("Nie udało się zapisać"))&&onboardingDialog!=null){android.widget.FrameLayout root=(android.widget.FrameLayout)onboardingDialog.findViewById(android.R.id.content);if(root!=null&&root.getChildCount()>0)showList((android.widget.FrameLayout)root.getChildAt(0),units(),false);} // terminal save failure only: a fresh pairing from the list; a wrong code keeps the keypad
                 return;
             }
             pairing=true;closeOnboarding();config=service.connection();onEvent("configured","Helios "+BuildConfig.VERSION_NAME);startWake();attachHa();
-            main.postDelayed(()->{if(pairing){pairing=false;dashboard.setMessage(I18n.t("HA nie potwierdził połączenia"));}},20000);
+            main.postDelayed(()->{if(pairing){pairing=false;message(I18n.t("HA nie potwierdził połączenia"),false);}},20000);
         });
     }
 
@@ -1016,13 +1055,14 @@ public final class MainActivity extends Activity implements AssistClient.Listene
         if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         dialog.show();
     }
-    @Override public void onState(String text){main.post(()->{if(!isDestroyed())dashboard.setMessage(text);});}
+    @Override public void onState(String text){main.post(()->{if(!isDestroyed())message(text,false);});}
     @Override public void onEvent(String event,String detail){
         main.post(()->{
             if(event.equals("microphone_started")){recording=true;}
             if(event.equals("microphone_released")){recording=false;}
             String state=voiceState(event);if(state!=null&&service!=null)service.setVoiceState(state);
             if(event.equals("ready")&&service!=null)service.onVoiceReady();
+            if(agent!=null)agent.onAssistEvent(event);
         });
         try{
             JSONObject row=new JSONObject().put("time_ms",System.currentTimeMillis()).put("event",event).put("detail",detail);

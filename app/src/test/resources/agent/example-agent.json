@@ -1,0 +1,140 @@
+{
+ "version": 1,
+ "name": "Assistant",
+ "buttons": [
+  {
+   "id": "lights-off",
+   "icon": "mdi:lightbulb-group-off",
+   "tap": {
+    "service": "script.turn_on",
+    "entity_id": "script.agent_clock_lights_off"
+   },
+   "hold": [
+    {
+     "service": "script.turn_on",
+     "entity_id": "script.agent_clock_lights_off"
+    },
+    {
+     "call": "goodnight"
+    }
+   ]
+  },
+  {
+   "id": "call-agent",
+   "icon": "mdi:phone",
+   "tap": {
+    "call": "normal"
+   }
+  },
+  {
+   "id": "warm-white",
+   "icon": "mdi:lightbulb-on",
+   "tap": {
+    "service": "script.turn_on",
+    "entity_id": "script.agent_clock_warm_white"
+   }
+  },
+  {
+   "id": "colorful",
+   "icon": "mdi:palette",
+   "tap": {
+    "service": "script.turn_on",
+    "entity_id": "script.agent_clock_colorful"
+   }
+  },
+  {
+   "id": "music",
+   "icon": "mdi:music",
+   "tap": {
+    "service": "script.turn_on",
+    "entity_id": "script.agent_clock_play_music"
+   }
+  }
+ ],
+ "media_players": [
+  "media_player.bedroom_tv",
+  "media_player.living_room_tv",
+  "media_player.smart_clock"
+ ],
+ "local_players": [
+  "media_player.bedroom_tv",
+  "media_player.smart_clock"
+ ],
+ "volume_routes": [
+  {
+   "when_playing": "media_player.bedroom_tv",
+   "up": {
+    "service": "media_player.volume_up",
+    "entity_id": "media_player.bedroom_tv"
+   },
+   "down": {
+    "service": "media_player.volume_down",
+    "entity_id": "media_player.bedroom_tv"
+   }
+  }
+ ],
+ "night": {
+  "lux_below": 3,
+  "lux_above": 8
+ },
+ "alarm": {
+  "entity": "sensor.agent_clock_next_alarm",
+  "actions": [
+   {
+    "id": "weekdays",
+    "label": "Weekdays",
+    "icon": "mdi:alarm",
+    "tap": {
+     "service": "script.turn_on",
+     "entity_id": "script.agent_clock_alarm_toggle_weekdays"
+    },
+    "active": {
+     "attribute": "weekdays_on",
+     "value": true
+    }
+   },
+   {
+    "id": "weekend",
+    "label": "Weekend",
+    "icon": "mdi:calendar-weekend",
+    "tap": {
+     "service": "script.turn_on",
+     "entity_id": "script.agent_clock_alarm_toggle_weekend"
+    },
+    "active": {
+     "attribute": "weekend_on",
+     "value": true
+    }
+   },
+   {
+    "id": "gentle",
+    "label": "Gentle",
+    "icon": "mdi:feather",
+    "tap": {
+     "service": "input_select.select_next",
+     "entity_id": "input_select.agent_clock_alarm_mode",
+     "data": {
+      "cycle": true
+     }
+    },
+    "active": {
+     "attribute": "mode",
+     "value": "Gentle"
+    }
+   },
+   {
+    "id": "skip",
+    "label": "Skip next",
+    "icon": "mdi:alarm-off",
+    "tap": {
+     "service": "script.turn_on",
+     "entity_id": "script.agent_clock_alarm_skip_next"
+    },
+    "active": {
+     "attribute": "skip_next",
+     "value": true
+    }
+   }
+  ]
+ }
+}

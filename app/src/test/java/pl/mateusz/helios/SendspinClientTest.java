@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): tests for the output delay. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import org.java_websocket.WebSocket;
@@ -93,6 +94,7 @@ public class SendspinClientTest {
             public void onVolumeCommand(int percent){commands.add("volume:"+percent);}
             public void onMuteCommand(boolean muted){commands.add("mute:"+muted);}
             public void onGap(int count,long lateMs){commands.add("gap:"+count);}
+            public void onOutputDelay(int ms){commands.add("delay:"+ms);}
         });
         c.start();
         assertEquals("up:connected",connections.poll(5,TimeUnit.SECONDS));
@@ -120,6 +122,22 @@ public class SendspinClientTest {
             assertEquals(SendspinClient.State.PLAYING,states.poll(3,TimeUnit.SECONDS));
             server.send("group/update",new JSONObject().put("playback_state","paused"));
             assertEquals(SendspinClient.State.PAUSED,states.poll(3,TimeUnit.SECONDS));
+        }finally{client.stop();server.stop(2000);}
+    }
+    @Test public void outputDelayFromTheServerIsAppliedReportedAndReleasesChunksEarlier() throws Exception {
+        SendspinClient client=client();
+        try{
+            server.send("server/command",new JSONObject().put("player",new JSONObject().put("command","set_output_delay").put("output_delay_ms",900)));
+            assertEquals("delay:900",commands.poll(3,TimeUnit.SECONDS));assertEquals(900,client.outputDelayMs());
+            JSONObject state=server.states.poll(3,TimeUnit.SECONDS).getJSONObject("player");
+            assertEquals(900,state.getInt("output_delay_ms"));assertEquals("[\"set_output_delay\"]",state.getJSONArray("supported_commands").toString());
+            server.send("server/command",new JSONObject().put("player",new JSONObject().put("command","set_static_delay").put("static_delay_ms",9000)));
+            assertEquals("delay:5000",commands.poll(3,TimeUnit.SECONDS)); // clamped like the server's 0-5000 range
+            server.send("server/command",new JSONObject().put("player",new JSONObject().put("command","set_output_delay").put("output_delay_ms",900)));
+            assertEquals("delay:900",commands.poll(3,TimeUnit.SECONDS));
+            server.streamStart(48000);Thread.sleep(200);
+            server.audio(serverNow()+1_000_000,(byte)5); // due in 1 s; with 900 ms delay and the 200 ms lead it is written at once
+            assertEquals(5,marker(sink.writes.poll(300,TimeUnit.MILLISECONDS)));
         }finally{client.stop();server.stop(2000);}
     }
     @Test public void volumeAndMuteFromTheServerGoToTheListenerAndReportVolumeConfirmsAsClientState() throws Exception {

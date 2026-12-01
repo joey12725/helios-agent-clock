@@ -1,16 +1,35 @@
+// Modified by Helios Agent (2026): applicationId, version, self-update off, debug signing. See MODIFICATIONS.md.
 plugins { id 'com.android.application' }
 
 android {
     namespace 'pl.mateusz.helios'
     compileSdk 35
     buildToolsVersion '36.0.0'
+    // Agent edition: own package so it installs beside (or instead of) upstream Helios; java namespace stays upstream's.
+    // versionName stays purely numeric dotted: ha-helios compares major.minor (0.21) against its supported range.
     defaultConfig {
-        applicationId 'pl.mateusz.helios'
+        applicationId 'io.github.joey12725.helios.agent'
         minSdk 27
         targetSdk 29
-        versionCode 47
-        versionName '0.21.0'
+        versionCode 4750
+        versionName '0.21.50'
+        // The upstream self-updater fetches SychPL/helios releases, which would replace this fork: off. Install over ADB.
+        buildConfigField 'boolean', 'SELF_UPDATE', 'false'
     }
+    // A stable debug key outside the repo so every build updates the installed app in place.
+    // Path: -PagentKeystore=..., or $AGENT_KEYSTORE, or ~/.config/helios-agent/debug.keystore; without one the stock debug key signs.
+    def agentKeystore = file(project.findProperty('agentKeystore') ?: (System.getenv('AGENT_KEYSTORE') ?: "${System.getProperty('user.home')}/.config/helios-agent/debug.keystore"))
+    signingConfigs {
+        debug {
+            if (agentKeystore.isFile()) {
+                storeFile agentKeystore
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
+    buildTypes { debug { signingConfig signingConfigs.debug } }
     testOptions { unitTests.returnDefaultValues = true } // android.content.Intent in the JVM updater tests
     lint { disable 'ExpiredTargetSdkVersion' } // a sideloaded launcher for one Android 10 device, never Google Play; targetSdk stays 29 on purpose
     buildFeatures { buildConfig true }

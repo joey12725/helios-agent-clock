@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): reads the "agent" dashboard section, subscribes its entities, calls services for it. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import org.java_websocket.client.WebSocketClient;
@@ -25,7 +26,15 @@ final class HaDashboardClient {
         default void onSessionStarted(){}
         /** HA refused the stored token: the loop stops for good (SPEC 0.10 pkt 8.2); only a new pairing brings the client back. */
         default void onAuthInvalid(){}
+        /**
+         * Agent edition: the "agent" sibling of "helios" in the same Lovelace document (io.github.joey12725.helios.agent.home.AgentHomeConfig).
+         * config is never null: a missing key gives AgentHomeConfig.defaults(), a broken one keeps the last good document
+         * (or the defaults) and reports why in issue. raw is the accepted document, null for the defaults.
+         */
+        default void onAgent(JSONObject raw,io.github.joey12725.helios.agent.home.AgentHomeConfig config,String issue){}
     }
+    /** Attributes the Agent home screen reads from its media players (the now-playing pill). */
+    static final List<String> AGENT_MEDIA_ATTRIBUTES=Collections.unmodifiableList(Arrays.asList("media_title","media_artist","media_album_artist","friendly_name"));
     static volatile long CALL_TIMEOUT_MS=10000;
     private final JSONObject connection;
     private final List<Listener> listeners=new CopyOnWriteArrayList<>();
@@ -40,6 +49,9 @@ final class HaDashboardClient {
     private JSONObject lastRaw;
     private DashboardSpec lastSpec;
     private Map<String,EntityStates.Entity> lastStates=Collections.emptyMap();
+    // Agent: last good "agent" document (survives a broken edit in HA) and the replay copy for late listeners.
+    private io.github.joey12725.helios.agent.home.AgentHomeConfig agentGood;private JSONObject agentGoodRaw;
+    private boolean haveAgent;private io.github.joey12725.helios.agent.home.AgentHomeConfig lastAgent;private JSONObject lastAgentRaw;private String lastAgentIssue;
     private String lastIssue,lastReason=I18n.t("Łączenie z konfiguracją ekranu w HA…");
     private final AtomicInteger ids=new AtomicInteger(1);
     private final Map<Integer,Pending> pending=new ConcurrentHashMap<>();
@@ -47,9 +59,11 @@ final class HaDashboardClient {
     private static final class Pending {final Consumer<JSONObject> done;final long deadline;Pending(Consumer<JSONObject> done,long deadline){this.done=done;this.deadline=deadline;}}
     private static final class Subscription {final Consumer<JSONObject> event;final Consumer<String> ended;Subscription(Consumer<JSONObject> event,Consumer<String> ended){this.event=event;this.ended=ended;}}
 
-    HaDashboardClient(JSONObject connection,JSONObject cachedRaw){
+    HaDashboardClient(JSONObject connection,JSONObject cachedRaw){this(connection,cachedRaw,null);}
+    HaDashboardClient(JSONObject connection,JSONObject cachedRaw,JSONObject cachedAgent){
         this.connection=connection;
         if(cachedRaw!=null)try{lastGood=DashboardSpec.parse(cachedRaw);lastGoodRaw=cachedRaw;}catch(Exception ignored){}
+        if(cachedAgent!=null)try{agentGood=io.github.joey12725.helios.agent.home.AgentHomeConfig.parse(cachedAgent);agentGoodRaw=cachedAgent;}catch(Exception ignored){}
     }
     void start(){worker=new Thread(this::loop,"helios-ha");worker.start();}
     void stop(){stopped=true;Socket current=socket;if(current!=null)current.close();if(worker!=null)worker.interrupt();}
@@ -60,6 +74,7 @@ final class HaDashboardClient {
     void attach(Listener listener){
         synchronized(replay){
             listeners.add(listener);
+            if(haveAgent)listener.onAgent(lastAgentRaw,lastAgent,lastAgentIssue);
             if(haveDashboard)listener.onDashboard(lastRaw,lastSpec,lastStates,lastIssue);
             if(!live&&lastReason!=null)listener.onUnavailable(lastReason);
         }
@@ -77,6 +92,20 @@ final class HaDashboardClient {
             request(call,
                 m->done.accept(m.optBoolean("success")?null:errorText(m,I18n.t("HA odrzucił polecenie"))));
         }catch(JSONException e){done.accept(I18n.t("Nie udało się wysłać polecenia"));}
+    }
+    /**
+     * Agent edition: a service call from the HA-published "agent" document (buttons, volume routes, media pill). Unlike
+     * the closed upstream set above, domain/service/data come from that document, which lives in HA itself and is
+     * validated by AgentHomeConfig. entityId may be null (targets in data, or none). done receives null on success.
+     */
+    void callAgentService(String domain,String service,String entityId,JSONObject data,Consumer<String> done){
+        if(!live){done.accept("No connection to Home Assistant");return;}
+        try{
+            JSONObject call=new JSONObject().put("type","call_service").put("domain",domain).put("service",service);
+            if(entityId!=null)call.put("target",new JSONObject().put("entity_id",entityId));
+            if(data!=null&&data.length()>0)call.put("service_data",new JSONObject(data.toString()));
+            request(call,m->done.accept(m.optBoolean("success")?null:errorText(m,"HA rejected the call")));
+        }catch(JSONException e){done.accept("Could not send the call");}
     }
     private static String errorText(JSONObject m,String fallback){JSONObject error=m.optJSONObject("error");return error==null?fallback:error.optString("message",fallback);}
     /** HA's structural error.code of a result; subscriptions end with this code (never the translated message), "subscription_rejected" without one. */
@@ -119,6 +148,21 @@ final class HaDashboardClient {
     }
     private void emitDashboard(JSONObject raw,DashboardSpec spec,Map<String,EntityStates.Entity> states,String issue){
         synchronized(replay){haveDashboard=true;lastRaw=raw;lastSpec=spec;lastStates=states;lastIssue=issue;live=true;for(Listener l:listeners)l.onDashboard(raw,spec,states,issue);}
+    }
+    private void emitAgent(JSONObject raw,io.github.joey12725.helios.agent.home.AgentHomeConfig config,String issue){
+        synchronized(replay){haveAgent=true;lastAgentRaw=raw;lastAgent=config;lastAgentIssue=issue;for(Listener l:listeners)l.onAgent(raw,config,issue);}
+    }
+    /** The "agent" key of a lovelace/config result: parsed, or the last good one with the reason, or the defaults. */
+    private io.github.joey12725.helios.agent.home.AgentHomeConfig readAgent(JSONObject result){
+        String issue=null;io.github.joey12725.helios.agent.home.AgentHomeConfig cfg=null;JSONObject raw=null;
+        try{
+            cfg=io.github.joey12725.helios.agent.home.AgentHomeConfig.fromLovelace(result);
+            if(cfg!=null){raw=result.getJSONObject("agent");agentGood=cfg;agentGoodRaw=raw;}
+        }catch(IllegalArgumentException|JSONException e){issue="agent: config error in HA: "+e.getMessage();}
+        if(cfg==null&&(issue!=null||result==null)&&agentGood!=null){cfg=agentGood;raw=agentGoodRaw;} // broken, or no document at all (HA refused lovelace/config): keep the last good one
+        if(cfg==null){cfg=io.github.joey12725.helios.agent.home.AgentHomeConfig.defaults();raw=null;}
+        emitAgent(raw,cfg,issue);
+        return cfg;
     }
     private void emitStates(Map<String,EntityStates.Entity> states){
         synchronized(replay){lastStates=states;for(Listener l:listeners)l.onStates(states);}
@@ -176,6 +220,7 @@ final class HaDashboardClient {
         for(Listener l:listeners)l.onSessionStarted();
         int entitiesId=-1;
         DashboardSpec spec=null;JSONObject raw=null;String issue=null;EntityStates states=new EntityStates();boolean initial=false;
+        io.github.joey12725.helios.agent.home.AgentHomeConfig agent=io.github.joey12725.helios.agent.home.AgentHomeConfig.defaults();
         long initialDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
         while(!stopped){
             if(!initial&&System.nanoTime()>initialDeadline)throw new IOException("HA initial state timeout");
@@ -192,16 +237,22 @@ final class HaDashboardClient {
                 if(!m.optBoolean("success")){
                     if(id!=configId)throw new IOException(I18n.t("Subskrypcja odrzucona"));
                     issue=I18n.t("Panel Helios nie jest dostępny w HA");
+                    agent=readAgent(null);
                 }else if(id==configId){
+                    agent=readAgent(m.optJSONObject("result"));
                     try{raw=m.getJSONObject("result").getJSONObject("helios");spec=DashboardSpec.parse(raw);lastGood=spec;lastGoodRaw=raw;}
                     catch(Exception e){issue=I18n.t("Błąd konfiguracji w HA: ")+e.getMessage();spec=null;raw=null;}
                 }
                 if(id==configId){
                     // A broken or missing document never removes the last good layout; its entities stay live.
                     if(spec==null){spec=lastGood;raw=lastGoodRaw;}
-                    if(spec==null){initial=true;emitDashboard(null,null,Collections.emptyMap(),issue);continue;}
-                    states=new EntityStates(spec.attributes());
-                    List<String> entities=spec.entities();
+                    // Agent: the home screen's entities ride on the same subscription, with the attributes its pill reads.
+                    Map<String,Set<String>> wanted=spec==null?new HashMap<>():new HashMap<>(spec.attributes());
+                    for(String player:agent.mediaPlayers)wanted.computeIfAbsent(player,k->new HashSet<>()).addAll(AGENT_MEDIA_ATTRIBUTES);
+                    if(agent.alarm!=null){Set<String> keep=new HashSet<>(agent.alarm.attributes());Set<String> had=wanted.get(agent.alarm.entity);if(had!=null)keep.addAll(had);wanted.put(agent.alarm.entity,keep);}
+                    LinkedHashSet<String> all=new LinkedHashSet<>(spec==null?Collections.<String>emptyList():spec.entities());all.addAll(agent.entities());
+                    List<String> entities=new ArrayList<>(all);
+                    states=new EntityStates(wanted);
                     if(entities.isEmpty()){initial=true;emitDashboard(raw,spec,Collections.emptyMap(),issue);}
                     else entitiesId=send(s,new JSONObject().put("type","subscribe_entities").put("entity_ids",new JSONArray(entities)));
                 }
@@ -209,7 +260,7 @@ final class HaDashboardClient {
                 JSONObject event=m.getJSONObject("event");
                 if(id==updatesId){
                     if(path.equals(event.optJSONObject("data")==null?null:event.getJSONObject("data").optString("url_path"))){emitUnavailable(I18n.t("Odświeżam konfigurację z HA…"));return true;}
-                }else if(id==entitiesId&&spec!=null){
+                }else if(id==entitiesId){
                     states.apply(event);
                     if(!initial){initial=true;emitDashboard(raw,spec,states.snapshot(),issue);}
                     else emitStates(states.snapshot());

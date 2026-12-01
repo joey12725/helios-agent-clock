@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): right swipe on the first page returns to the agent home screen. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import android.content.Context;
@@ -178,7 +179,13 @@ public final class DashboardView extends FrameLayout {
         for(Tile t:tiles.values())if(t.def.feed==CardDefinition.Feed.CLOCK)t.clock();
         if(lastStates!=null)render(lastStates,lastVisibility,lastLive);
     }
-    private boolean swipeable(){return spec!=null&&spec.pages.size()>1&&!overlay.isOpen()&&!nightVisible();}
+    private boolean swipeable(){return spec!=null&&(spec.pages.size()>1||beforeFirst!=null)&&!overlay.isOpen()&&!nightVisible();}
+    /** Agent edition: a right swipe on the first page runs this (back to the Agent home screen, which sits before page 1). */
+    private Runnable beforeFirst;
+    public void onSwipeBeforeFirst(Runnable action){beforeFirst=action;}
+    /** Agent edition: the page on screen, and a jump straight to the first one (the Agent screen hands over at page 0). */
+    int page(){return page;}
+    void firstPage(){showPage(0);}
     /** Every touch shows the dots (only with more than one page) and restarts the way home; they fade shortly after the finger lifts. */
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         int a=e.getActionMasked();
@@ -213,7 +220,11 @@ public final class DashboardView extends FrameLayout {
             case MotionEvent.ACTION_DOWN:downX=e.getX();downY=e.getY();return swipeable();
             case MotionEvent.ACTION_MOVE:return true;
             case MotionEvent.ACTION_UP:
-                if(swipeable())showPage(PageSwipe.target(page,spec.pages.size(),(e.getX()-downX)/scale,(e.getY()-downY)/scale));
+                if(swipeable()){
+                    float dx=(e.getX()-downX)/scale,dy=(e.getY()-downY)/scale;
+                    if(page==0&&beforeFirst!=null&&PageSwipe.target(1,2,dx,dy)==0){beforeFirst.run();return true;} // a valid right swipe with nowhere left to go
+                    showPage(PageSwipe.target(page,spec.pages.size(),dx,dy));
+                }
                 return true;
             case MotionEvent.ACTION_CANCEL:return true;
             default:return super.onTouchEvent(e);

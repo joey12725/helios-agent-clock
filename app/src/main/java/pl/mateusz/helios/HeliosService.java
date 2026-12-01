@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): caches the "agent" section, self-update disabled, Sendspin output delay. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import android.app.*;
@@ -88,6 +89,13 @@ public final class HeliosService extends Service {
         }
         @Override public void onStates(Map<String,EntityStates.Entity> states){}
         @Override public void onUnavailable(String reason){}
+        /** Agent: the accepted "agent" document survives a restart without HA (null = HA has none: back to the defaults). */
+        @Override public void onAgent(JSONObject raw,io.github.joey12725.helios.agent.home.AgentHomeConfig config,String issue){
+            if(issue!=null)return;
+            android.content.SharedPreferences.Editor e=getSharedPreferences("helios",MODE_PRIVATE).edit();
+            if(raw==null)e.remove("agent_home");else e.putString("agent_home",raw.toString());
+            e.apply();
+        }
     };
 
     @Override public void onCreate(){
@@ -369,6 +377,7 @@ public final class HeliosService extends Service {
                     musicTitle=m.title;musicArtist=m.artist;musicAlbum=m.album;musicProgressMs=m.progressMs;musicDurationMs=m.durationMs;musicProgressAt=at;publishMusic();
                 });if(m.title!=null||m.artworkUrl!=null)artworkLoader.request(m.artworkUrl);}
                 public void onController(java.util.List<String> commands,Integer groupVolume,Boolean groupMuted){main.post(()->{musicCommands=commands;publishMusic();});}
+                public void onOutputDelay(int ms){getSharedPreferences("helios",MODE_PRIVATE).edit().putInt("sendspin_output_delay_ms",ms).apply();}
                 public void onArtwork(byte[] jpeg){} // artwork@v1 is not advertised (MA 2.10.3 closes on it); covers come by URL
                 public void onConnection(boolean connected,String detail){
                     if(diagnostics!=null)diagnostics.accept("sendspin_"+(connected?"connected":"down"),detail==null?"":detail);
@@ -381,6 +390,7 @@ public final class HeliosService extends Service {
                     });
                 }
             });
+            sendspin.setOutputDelayMs(getSharedPreferences("helios",MODE_PRIVATE).getInt("sendspin_output_delay_ms",0));
             sendspin.start();
         }
         ma=new MusicAssistantClient(MusicAssistantClient.wsUrl(music.optString("url","")),music.optString("token",""),new MusicAssistantClient.Listener(){
@@ -508,7 +518,9 @@ public final class HeliosService extends Service {
         String cached=getSharedPreferences("helios",MODE_PRIVATE).getString("dashboard_v2",null);
         JSONObject cachedRaw=null;
         if(cached!=null)try{cachedRaw=new JSONObject(cached);}catch(Exception ignored){}
-        ha=new HaDashboardClient(connection,cachedRaw);ha.attach(cache);
+        JSONObject cachedAgent=null;String agent=getSharedPreferences("helios",MODE_PRIVATE).getString("agent_home",null);
+        if(agent!=null)try{cachedAgent=new JSONObject(agent);}catch(Exception ignored){}
+        ha=new HaDashboardClient(connection,cachedRaw,cachedAgent);ha.attach(cache);
         ha.attach(new HaDashboardClient.Listener(){
             public void onDashboard(JSONObject raw,DashboardSpec spec,Map<String,EntityStates.Entity> states,String issue){}
             public void onStates(Map<String,EntityStates.Entity> states){}
@@ -582,11 +594,14 @@ public final class HeliosService extends Service {
     Updater updater(){return updater;}
     void setOnStatus(java.util.function.Consumer<String> c){onStatus=c;}
     /** Menu → "Aktualizacja Heliosa" (SPEC 0.10 pkt 7); one operation at a time, the updater says so itself. */
-    void update(){network.execute(updater::run);}
+    void update(){if(!BuildConfig.SELF_UPDATE){selfUpdateDisabled();return;}network.execute(updater::run);}
+    /** Agent edition: never fetch upstream (SychPL) APKs; the fork is installed over ADB. */
+    private void selfUpdateDisabled(){main.post(()->{if(onStatus!=null)onStatus.accept("Self-update is off in this build; install APKs over ADB");});}
     /** Fetches and installs another package from its own GitHub releases (SPEC 0.12 pkt 6.2). */
-    void install(ReleaseInfo.Source source,String installedVersion){network.execute(()->updater.run(source,installedVersion));}
+    void install(ReleaseInfo.Source source,String installedVersion){if(!BuildConfig.SELF_UPDATE){selfUpdateDisabled();return;}network.execute(()->updater.run(source,installedVersion));}
     /** Downloads our own update and hands the file to the caller, which passes it to the bridge. */
     void fetchForBridge(java.util.function.Consumer<java.io.File> done){
+        if(!BuildConfig.SELF_UPDATE){selfUpdateDisabled();network.execute(()->done.accept(null));return;}
         network.execute(()->{java.io.File file=updater.fetch(ReleaseInfo.HELIOS,BuildConfig.VERSION_NAME);done.accept(file);});
     }
     private Runnable onConnectionChanged,onAuthInvalid;

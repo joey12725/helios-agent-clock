@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): call, setup and Helios-pages entries; no self-update entry. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import android.app.Activity;
@@ -29,7 +30,14 @@ final class NavigationMenu {
     private String status="";
     interface Actions {void talk();void cancel();void pair();void device();void update();void tools();
         /** Label with the live reading, and a tap that steps the darkness threshold (SPEC 0.13 pkt 3). */
-        String screensaverLabel();void screensaverStep();}
+        String screensaverLabel();void screensaverStep();
+        /** Agent edition: the Agent Call bridge setup screen, and the Helios tile pages (the Agent home screen comes first). */
+        default void agentSetup(){}
+        default void heliosPages(){}
+        default void callAgent(){}}
+    /** Agent edition: hardware keys while the menu is open (volume keys go to the TV while it plays). */
+    private android.content.DialogInterface.OnKeyListener keys;
+    void setKeyListener(android.content.DialogInterface.OnKeyListener keys){this.keys=keys;}
     private final Actions actions;
     NavigationMenu(Activity activity,java.util.function.Supplier<org.json.JSONObject> connection,java.util.function.BooleanSupplier updateBusy,Actions actions){this.activity=activity;this.connection=connection;this.updateBusy=updateBusy;this.actions=actions;}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
@@ -47,7 +55,10 @@ final class NavigationMenu {
         LinearLayout rows=new LinearLayout(activity);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);
         TextView diagnostics=Theme.label(activity,"",13,true);diagnostics.setPadding(dp(8),0,dp(8),dp(8));
         org.json.JSONObject cfg=connection.get();
-        diagnostics.setText("Helios "+BuildConfig.VERSION_NAME+"\nHA: "+(cfg==null?I18n.t("brak parowania"):cfg.optString("url",""))+"\n"+status);rows.addView(diagnostics);
+        diagnostics.setText("Helios Agent "+BuildConfig.VERSION_NAME+"\nHA: "+(cfg==null?I18n.t("brak parowania"):cfg.optString("url",""))+"\n"+status);rows.addView(diagnostics);
+        button(rows,"Start a call",()->{close();actions.callAgent();});
+        button(rows,"Call and avatar setup",()->{close();actions.agentSetup();});
+        button(rows,"Helios tile pages",()->{close();actions.heliosPages();});
         button(rows,I18n.t("Rozmowa z Nabu"),()->{close();actions.talk();});
         button(rows,I18n.t("Anuluj rozmowę"),()->{close();actions.cancel();});
         Button language=button(rows,languageLabel(),()->{});
@@ -66,9 +77,12 @@ final class NavigationMenu {
         button(rows,I18n.t("Dostępność"),()->open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         button(rows,I18n.t("Ekran główny"),()->open(new Intent(Settings.ACTION_HOME_SETTINGS)));
         button(rows,I18n.t("Aplikacje"),this::apps);
+        if(BuildConfig.SELF_UPDATE){ // Agent edition: no upstream self-update entry
         Button update=button(rows,I18n.t("Aktualizacja Heliosa"),()->{close();actions.update();});
         update.setEnabled(!updateBusy.getAsBoolean()); // the menu is rebuilt on every open and busy() is computed on demand, so this is always current
+        }
         dialog.setContentView(panel);
+        if(keys!=null)dialog.setOnKeyListener(keys);
         Window window=dialog.getWindow();
         if(window!=null){
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));

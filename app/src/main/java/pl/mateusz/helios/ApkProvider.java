@@ -1,3 +1,4 @@
+// Modified by Helios Agent (2026): authority follows the applicationId. See MODIFICATIONS.md.
 package pl.mateusz.helios;
 
 import android.content.ContentProvider;
@@ -20,7 +21,7 @@ import java.io.FileNotFoundException;
  * one fixed file name, read mode only, and no writes or deletes of any kind.
  */
 public final class ApkProvider extends ContentProvider {
-    static final String AUTHORITY = "pl.mateusz.helios.files";
+    static final String AUTHORITY = BuildConfig.APPLICATION_ID + ".files"; // must match the manifest ${applicationId}.files
     private static final String DIR = "shared";
     private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("[0-9a-f]{32}\\.apk");
 
